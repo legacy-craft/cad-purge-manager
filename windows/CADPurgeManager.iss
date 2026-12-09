@@ -1,8 +1,11 @@
 ; Inno Setup 6 script for CAD Purge Manager classic Windows Installer
-; Compiles dist-win\CADPurgeManager-Setup.exe
+; Compiles dist-win\CADPurgeManager-Setup-v<version>.exe
+
+#ifndef MyAppVersion
+  #define MyAppVersion "1.0.0"
+#endif
 
 #define MyAppName "CAD Purge Manager"
-#define MyAppVersion "1.0.0"
 #define MyAppPublisher "CAD Purge Manager Contributors"
 #define MyAppURL "https://github.com/diegobrt/cad-purge-manager"
 #define MyAppExeName "CADPurgeManager.exe"
@@ -11,6 +14,9 @@
 AppId={{8F4B9B3E-4A21-4B6D-9B78-61A2C50E9D12}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} v{#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoProductVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
@@ -20,7 +26,7 @@ AllowNoIcons=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist-win
-OutputBaseFilename=CADPurgeManager-Setup
+OutputBaseFilename=CADPurgeManager-Setup-v{#MyAppVersion}
 SetupIconFile=..\dist-win\CADPurgeManager.ico
 Compression=lzma
 SolidCompression=yes

@@ -1,4 +1,4 @@
-name: Build Windows Executable and Installer
+name: Build Windows Installer
 
 on:
   push:
@@ -12,12 +12,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build portable CADPurgeManager.exe
+      - name: Resolve version number
+        id: version
         shell: pwsh
         run: |
-          ./windows/Build-WindowsExe.ps1 -OutputExe "./dist-win/CADPurgeManager.exe"
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -match '^v?(\d+\.\d+\.\d+)$') {
+            $ver = $Matches[1]
+          } else {
+            $pkg = Get-Content -Path "./package.json" -Raw | ConvertFrom-Json
+            $ver = ($pkg.version -replace '^v', '')
+          }
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building version: $ver"
 
-      - name: Build classic installer CADPurgeManager-Setup.exe (Inno Setup)
+      - name: Build application binary (intermediate)
+        shell: pwsh
+        run: |
+          ./windows/Build-WindowsExe.ps1 -OutputExe "./dist-win/CADPurgeManager.exe" -AppVersion "${{ steps.version.outputs.APP_VERSION }}"
+
+      - name: Build versioned Windows Installer (Inno Setup)
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -30,15 +43,13 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
-          & $iscc ".\windows\CADPurgeManager.iss"
+          & $iscc "/DMyAppVersion=${{ steps.version.outputs.APP_VERSION }}" ".\windows\CADPurgeManager.iss"
 
-      - name: Upload Windows binaries
+      - name: Upload Windows Installer
         uses: actions/upload-artifact@v4
         with:
-          name: cad-purge-manager-windows
-          path: |
-            dist-win/CADPurgeManager-Setup.exe
-            dist-win/CADPurgeManager.exe
+          name: cad-purge-manager-setup-v${{ steps.version.outputs.APP_VERSION }}
+          path: dist-win/CADPurgeManager-Setup-v${{ steps.version.outputs.APP_VERSION }}.exe
 
   release:
     needs: [build-windows]
@@ -49,10 +60,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: cad-purge-manager-windows
+          pattern: cad-purge-manager-setup-v*
           path: release-assets
+          merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          files: |
-            release-assets/CADPurgeManager-Setup.exe
-            release-assets/CADPurgeManager.exe
+          files: release-assets/CADPurgeManager-Setup-v*.exe

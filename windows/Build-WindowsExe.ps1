@@ -1,14 +1,20 @@
 <#
 .SYNOPSIS
-  Compiles CADPurgeManager.ps1 into a standalone Windows GUI executable (CADPurgeManager.exe)
-  and generates an application icon (CADPurgeManager.ico).
+  Compiles CADPurgeManager.ps1 into CADPurgeManager.exe (intermediate binary for Inno Setup)
+  with embedded version metadata and application icon.
 #>
 
 param(
-  [string]$OutputExe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist-win\CADPurgeManager.exe')
+  [string]$OutputExe = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist-win\CADPurgeManager.exe'),
+  [string]$AppVersion = '1.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
+
+$CleanVersion = ($AppVersion.Trim() -replace '^v', '')
+$VerParts = @($CleanVersion.Split('.') | Where-Object { $_ -match '^\d+$' })
+while ($VerParts.Count -lt 4) { $VerParts += '0' }
+$FourPartVersion = ($VerParts[0..3] -join '.')
 
 if (-not (Get-Module -ListAvailable -Name ps2exe)) {
   Write-Host 'Installing ps2exe module from PSGallery...'
@@ -35,10 +41,10 @@ $g = [System.Drawing.Graphics]::FromImage($bmp)
 $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
 $g.Clear([System.Drawing.Color]::Transparent)
 
-$bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(15, 23, 42))
+$bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(32, 32, 32))
 $g.FillRectangle($bgBrush, 4, 4, 56, 56)
 
-$accentBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(37, 99, 235))
+$accentBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(0, 120, 212))
 $g.FillRectangle($accentBrush, 12, 16, 40, 34)
 
 $whitePen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 3)
@@ -51,7 +57,6 @@ $bgBrush.Dispose()
 $accentBrush.Dispose()
 $whitePen.Dispose()
 
-# Write standard single-image ICO wrapping PNG payload
 $pngStream = New-Object System.IO.MemoryStream
 $bmp.Save($pngStream, [System.Drawing.Imaging.ImageFormat]::Png)
 $pngBytes = $pngStream.ToArray()
@@ -84,6 +89,6 @@ Invoke-ps2exe `
   -Title 'CAD Purge Manager' `
   -Description 'CAD version purge utility with _PurgeBin recovery and scheduling' `
   -Product 'CAD Purge Manager' `
-  -Version '1.0.0.0'
+  -Version $FourPartVersion
 
-Write-Host "Successfully built standalone executable: $OutputExe"
+Write-Host "Successfully built executable v${FourPartVersion}: $OutputExe"

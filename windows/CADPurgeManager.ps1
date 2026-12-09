@@ -26,6 +26,25 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
+# Native Windows DWM Dark Titlebar support (Windows 10 1809+ / Windows 11)
+try {
+  Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class CadPurgeDwm {
+  [DllImport("dwmapi.dll")]
+  private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+  public static void SetDarkTitleBar(IntPtr hwnd, bool dark) {
+    if (hwnd == IntPtr.Zero) return;
+    int val = dark ? 1 : 0;
+    if (DwmSetWindowAttribute(hwnd, 20, ref val, 4) != 0) {
+      DwmSetWindowAttribute(hwnd, 19, ref val, 4);
+    }
+  }
+}
+"@ -ErrorAction SilentlyContinue
+} catch { }
+
 # ---------------------------------------------------------------------------
 # Settings & Paths
 # ---------------------------------------------------------------------------
@@ -151,6 +170,12 @@ $Translations = @{
     FreqHourly        = 'Hourly'
     FreqDaily         = 'Daily'
     FreqWeekly        = 'Weekly'
+    ProgCleaningBin   = 'Checking expired items in _PurgeBin...'
+    ProgScanning      = 'Scanning folder for obsolete file versions...'
+    ProgMovingFmt     = 'Moving to _PurgeBin ({0}/{1}): {2}'
+    ProgDeletingFmt   = 'Deleting permanently ({0}/{1}): {2}'
+    ProgWritingLog    = 'Updating purge_history.csv...'
+    ProgDoneFmt       = 'Completed: {0} file(s) processed ({1} freed).'
   }
   'it' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -215,6 +240,12 @@ $Translations = @{
     FreqHourly        = 'Ogni ora'
     FreqDaily         = 'Giornaliera'
     FreqWeekly        = 'Settimanale'
+    ProgCleaningBin   = 'Controllo file scaduti in _PurgeBin...'
+    ProgScanning      = 'Scansione cartella e ricerca versioni obsolete...'
+    ProgMovingFmt     = 'Spostamento in _PurgeBin ({0}/{1}): {2}'
+    ProgDeletingFmt   = 'Eliminazione definitiva ({0}/{1}): {2}'
+    ProgWritingLog    = 'Aggiornamento purge_history.csv...'
+    ProgDoneFmt       = 'Completato: {0} file elaborati ({1} liberati).'
   }
   'de' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -279,6 +310,12 @@ $Translations = @{
     FreqHourly        = 'Stundlich'
     FreqDaily         = 'Taglich'
     FreqWeekly        = 'Wochentlich'
+    ProgCleaningBin   = 'Prufe abgelaufene Dateien in _PurgeBin...'
+    ProgScanning      = 'Ordner wird nach veralteten Versionen durchsucht...'
+    ProgMovingFmt     = 'Verschiebe nach _PurgeBin ({0}/{1}): {2}'
+    ProgDeletingFmt   = 'Endgultiges Loschen ({0}/{1}): {2}'
+    ProgWritingLog    = 'Aktualisiere purge_history.csv...'
+    ProgDoneFmt       = 'Abgeschlossen: {0} Datei(en) verarbeitet ({1} frei).'
   }
   'fr' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -343,6 +380,12 @@ $Translations = @{
     FreqHourly        = 'Toutes les heures'
     FreqDaily         = 'Quotidienne'
     FreqWeekly        = 'Hebdomadaire'
+    ProgCleaningBin   = 'Verification des fichiers expires dans _PurgeBin...'
+    ProgScanning      = 'Analyse du dossier en cours...'
+    ProgMovingFmt     = 'Deplacement vers _PurgeBin ({0}/{1}) : {2}'
+    ProgDeletingFmt   = 'Suppression definitive ({0}/{1}) : {2}'
+    ProgWritingLog    = 'Mise a jour de purge_history.csv...'
+    ProgDoneFmt       = 'Termine : {0} fichier(s) traite(s) ({1} liberes).'
   }
   'es' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -407,6 +450,12 @@ $Translations = @{
     FreqHourly        = 'Cada hora'
     FreqDaily         = 'Diaria'
     FreqWeekly        = 'Semanal'
+    ProgCleaningBin   = 'Comprobando archivos caducados en _PurgeBin...'
+    ProgScanning      = 'Escaneando carpeta en busca de versiones obsoletas...'
+    ProgMovingFmt     = 'Moviendo a _PurgeBin ({0}/{1}): {2}'
+    ProgDeletingFmt   = 'Eliminando definitivamente ({0}/{1}): {2}'
+    ProgWritingLog    = 'Actualizando purge_history.csv...'
+    ProgDoneFmt       = 'Completado: {0} archivo(s) procesado(s) ({1} liberados).'
   }
   'sv' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -471,6 +520,12 @@ $Translations = @{
     FreqHourly        = 'Varje timme'
     FreqDaily         = 'Dagligen'
     FreqWeekly        = 'Veckovis'
+    ProgCleaningBin   = 'Kontrollerar utgangna filer i _PurgeBin...'
+    ProgScanning      = 'Skannar mapp efter foraldrade versioner...'
+    ProgMovingFmt     = 'Flyttar till _PurgeBin ({0}/{1}): {2}'
+    ProgDeletingFmt   = 'Raderar permanent ({0}/{1}): {2}'
+    ProgWritingLog    = 'Uppdaterar purge_history.csv...'
+    ProgDoneFmt       = 'Klart: {0} fil(er) bearbetade ({1} frigjort).'
   }
 }
 
@@ -665,19 +720,22 @@ function Invoke-PurgeExpiredInBin([string]$root, [int]$retDays) {
   return $removed
 }
 
-function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, [int]$retDays, [bool]$includeAux) {
+function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, [int]$retDays, [bool]$includeAux, [scriptblock]$OnProgress = $null) {
   $binRoot = Join-Path $root '_PurgeBin'
   $csvPath = Join-Path $binRoot 'purge_history.csv'
   if (-not (Test-Path $binRoot)) {
     New-Item -ItemType Directory -Path $binRoot -Force | Out-Null
   }
 
+  if ($OnProgress) { & $OnProgress 5 'clean' 0 0 '' }
   [void](Invoke-PurgeExpiredInBin $root $retDays)
 
+  if ($OnProgress) { & $OnProgress 15 'scan' 0 0 '' }
   $scanned = Scan-CadWorkspace $root $isRecursive $keepCount $includeAux
   $obsolete = @($scanned | Where-Object { $_.Status -eq 'obsolete' })
 
   if ($obsolete.Count -eq 0) {
+    if ($OnProgress) { & $OnProgress 100 'none' 0 0 '' }
     return [PSCustomObject]@{ Count = 0; Bytes = [long]0; Direct = ($retDays -le 0) }
   }
 
@@ -687,9 +745,16 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
   $newRows = New-Object System.Collections.Generic.List[PSObject]
   [long]$freed = 0
   $processed = 0
+  $total = $obsolete.Count
+  $idx = 0
 
   foreach ($item in $obsolete) {
+    $idx++
     $f = $item.File
+    $pct = 20 + [int][Math]::Floor(($idx / [Math]::Max(1, $total)) * 70)
+    $stage = if ($retDays -le 0) { 'delete' } else { 'move' }
+    if ($OnProgress) { & $OnProgress $pct $stage $idx $total $f.Name }
+
     try {
       if ($retDays -le 0) {
         Remove-Item -Path $f.FullName -Force
@@ -725,6 +790,7 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
   }
 
   if ($newRows.Count -gt 0) {
+    if ($OnProgress) { & $OnProgress 94 'log' $total $total '' }
     if (Test-Path $csvPath) {
       $existing = @(Import-Csv -Path $csvPath -Encoding UTF8)
       $combined = @($newRows) + $existing
@@ -734,6 +800,7 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
     }
   }
 
+  if ($OnProgress) { & $OnProgress 100 'done' $processed $total '' }
   return [PSCustomObject]@{ Count = $processed; Bytes = $freed; Direct = ($retDays -le 0) }
 }
 
@@ -769,11 +836,23 @@ $Form.MinimumSize = New-Object System.Drawing.Size(860, 560)
 $Form.StartPosition = 'CenterScreen'
 $Form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 
-# Try to load own executable icon
+# Try to load own executable icon & version
+$Script:AppVersionDisplay = '1.0.0'
 try {
   $exePath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-  if ($exePath -and $exePath.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase)) {
+  if ($exePath -and $exePath.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase) -and -not ($exePath -match '(powershell|pwsh)\.exe$')) {
     $Form.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath)
+    $fv = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exePath)
+    $verRaw = if ($fv -and $fv.FileVersion) { $fv.FileVersion } elseif ($fv -and $fv.ProductVersion) { $fv.ProductVersion } else { '' }
+    if ($verRaw) {
+      $verClean = ($verRaw.Trim() -split '[^0-9.]')[0]
+      $parts = @($verClean.Split('.') | Where-Object { $_ -ne '' })
+      if ($parts.Count -ge 3) {
+        $Script:AppVersionDisplay = "$($parts[0]).$($parts[1]).$($parts[2])"
+      } elseif ($verClean) {
+        $Script:AppVersionDisplay = $verClean
+      }
+    }
   }
 } catch { }
 
@@ -821,6 +900,28 @@ $BottomPanel.Dock = 'Bottom'
 $BottomPanel.Height = 40
 $Form.Controls.Add($BottomPanel)
 
+# Live Progress Strip (shown during Purge execution)
+$ProgressPanel = New-Object System.Windows.Forms.Panel
+$ProgressPanel.Dock = 'Bottom'
+$ProgressPanel.Height = 46
+$ProgressPanel.Visible = $false
+$Form.Controls.Add($ProgressPanel)
+
+$LblProgress = New-Object System.Windows.Forms.Label
+$LblProgress.Location = New-Object System.Drawing.Point(14, 4)
+$LblProgress.Size = New-Object System.Drawing.Size(960, 16)
+$LblProgress.Anchor = 'Top,Left,Right'
+$ProgressPanel.Controls.Add($LblProgress)
+
+$ProgressBar = New-Object System.Windows.Forms.ProgressBar
+$ProgressBar.Location = New-Object System.Drawing.Point(14, 24)
+$ProgressBar.Size = New-Object System.Drawing.Size(976, 14)
+$ProgressBar.Anchor = 'Top,Left,Right'
+$ProgressBar.Minimum = 0
+$ProgressBar.Maximum = 100
+$ProgressBar.Style = 'Continuous'
+$ProgressPanel.Controls.Add($ProgressBar)
+
 $LblSummary = New-Object System.Windows.Forms.Label
 $LblSummary.Location = New-Object System.Drawing.Point(14, 12)
 $LblSummary.Size = New-Object System.Drawing.Size(540, 20)
@@ -853,17 +954,57 @@ $CmbTheme.DropDownStyle = 'DropDownList'
 $CmbTheme.Anchor = 'Top,Right'
 $BottomPanel.Controls.Add($CmbTheme)
 
-# Main TabControl
-$Tabs = New-Object System.Windows.Forms.TabControl
-$Tabs.Dock = 'Fill'
-$Form.Controls.Add($Tabs)
-$Tabs.BringToFront()
+# Tab Navigation Strip (fully themable in both Light and Dark mode without white Win32 artifacts)
+$TabBar = New-Object System.Windows.Forms.Panel
+$TabBar.Dock = 'Top'
+$TabBar.Height = 36
+$TabBar.Padding = New-Object System.Windows.Forms.Padding(12, 4, 12, 0)
+$Form.Controls.Add($TabBar)
 
-$TabPageScan     = New-Object System.Windows.Forms.TabPage
-$TabPageLog      = New-Object System.Windows.Forms.TabPage
-$TabPageBin      = New-Object System.Windows.Forms.TabPage
-$TabPageSchedule = New-Object System.Windows.Forms.TabPage
-$Tabs.TabPages.AddRange(@($TabPageScan, $TabPageLog, $TabPageBin, $TabPageSchedule))
+$BtnTabScan = New-Object System.Windows.Forms.Button
+$BtnTabScan.Location = New-Object System.Drawing.Point(14, 4)
+$BtnTabScan.Size = New-Object System.Drawing.Size(145, 28)
+$BtnTabScan.FlatStyle = 'Flat'
+$BtnTabScan.FlatAppearance.BorderSize = 0
+$TabBar.Controls.Add($BtnTabScan)
+
+$BtnTabLog = New-Object System.Windows.Forms.Button
+$BtnTabLog.Location = New-Object System.Drawing.Point(165, 4)
+$BtnTabLog.Size = New-Object System.Drawing.Size(150, 28)
+$BtnTabLog.FlatStyle = 'Flat'
+$BtnTabLog.FlatAppearance.BorderSize = 0
+$TabBar.Controls.Add($BtnTabLog)
+
+$BtnTabBin = New-Object System.Windows.Forms.Button
+$BtnTabBin.Location = New-Object System.Drawing.Point(321, 4)
+$BtnTabBin.Size = New-Object System.Drawing.Size(165, 28)
+$BtnTabBin.FlatStyle = 'Flat'
+$BtnTabBin.FlatAppearance.BorderSize = 0
+$TabBar.Controls.Add($BtnTabBin)
+
+$BtnTabSchedule = New-Object System.Windows.Forms.Button
+$BtnTabSchedule.Location = New-Object System.Drawing.Point(492, 4)
+$BtnTabSchedule.Size = New-Object System.Drawing.Size(175, 28)
+$BtnTabSchedule.FlatStyle = 'Flat'
+$BtnTabSchedule.FlatAppearance.BorderSize = 0
+$TabBar.Controls.Add($BtnTabSchedule)
+
+$ContentHost = New-Object System.Windows.Forms.Panel
+$ContentHost.Dock = 'Fill'
+$Form.Controls.Add($ContentHost)
+$ContentHost.BringToFront()
+
+$TabPageScan     = New-Object System.Windows.Forms.Panel
+$TabPageLog      = New-Object System.Windows.Forms.Panel
+$TabPageBin      = New-Object System.Windows.Forms.Panel
+$TabPageSchedule = New-Object System.Windows.Forms.Panel
+foreach ($pg in @($TabPageScan, $TabPageLog, $TabPageBin, $TabPageSchedule)) {
+  $pg.Dock = 'Fill'
+  $pg.Visible = $false
+  $ContentHost.Controls.Add($pg)
+}
+$TabPageScan.Visible = $true
+$Script:ActiveTabKey = 'scan'
 
 # --- Tab 1: Scan & Purge ---
 $ScanOpts = New-Object System.Windows.Forms.Panel
@@ -913,7 +1054,9 @@ $ListScan = New-Object System.Windows.Forms.ListView
 $ListScan.Dock = 'Fill'
 $ListScan.View = 'Details'
 $ListScan.FullRowSelect = $true
-$ListScan.GridLines = $true
+$ListScan.GridLines = $false
+$ListScan.BorderStyle = 'None'
+$ListScan.OwnerDraw = $true
 $TabPageScan.Controls.Add($ListScan)
 $ListScan.BringToFront()
 
@@ -937,7 +1080,9 @@ $ListLog = New-Object System.Windows.Forms.ListView
 $ListLog.Dock = 'Fill'
 $ListLog.View = 'Details'
 $ListLog.FullRowSelect = $true
-$ListLog.GridLines = $true
+$ListLog.GridLines = $false
+$ListLog.BorderStyle = 'None'
+$ListLog.OwnerDraw = $true
 $TabPageLog.Controls.Add($ListLog)
 $ListLog.BringToFront()
 
@@ -971,7 +1116,9 @@ $ListBin = New-Object System.Windows.Forms.ListView
 $ListBin.Dock = 'Fill'
 $ListBin.View = 'Details'
 $ListBin.FullRowSelect = $true
-$ListBin.GridLines = $true
+$ListBin.GridLines = $false
+$ListBin.BorderStyle = 'None'
+$ListBin.OwnerDraw = $true
 $TabPageBin.Controls.Add($ListBin)
 $ListBin.BringToFront()
 
@@ -1065,10 +1212,87 @@ if ($Settings.Language -eq 'system') {
   $CmbLang.SelectedIndex = if ($idxLang -ge 0) { $idxLang + 1 } else { 0 }
 }
 
-$CmbTheme.Items.AddRange(@('system','light','dark'))
-$CmbTheme.SelectedItem = $Settings.Theme
-if ($CmbTheme.SelectedIndex -lt 0) { $CmbTheme.SelectedIndex = 0 }
+$ThemeCodes = @('system', 'light', 'dark')
+$CmbTheme.Items.AddRange(@('System', 'Light', 'Dark'))
+$idxTheme = $ThemeCodes.IndexOf($Settings.Theme)
+$CmbTheme.SelectedIndex = if ($idxTheme -ge 0) { $idxTheme } else { 0 }
 $Script:SuppressEvents = $false
+
+# Theme Palette State (used by OwnerDraw ListViews & Tab Buttons)
+$Script:Palette = @{
+  Dark         = $false
+  Bg           = [System.Drawing.Color]::FromArgb(243, 244, 246)
+  Surface      = [System.Drawing.Color]::White
+  ControlBg    = [System.Drawing.Color]::White
+  HeaderBg     = [System.Drawing.Color]::FromArgb(248, 250, 252)
+  Border       = [System.Drawing.Color]::FromArgb(212, 212, 216)
+  Fg           = [System.Drawing.Color]::FromArgb(24, 24, 27)
+  Muted        = [System.Drawing.Color]::FromArgb(100, 116, 139)
+  Accent       = [System.Drawing.Color]::FromArgb(0, 103, 192)
+  SelectionBg  = [System.Drawing.Color]::FromArgb(219, 234, 254)
+}
+
+$Script:BoldFont = New-Object System.Drawing.Font($Form.Font, [System.Drawing.FontStyle]::Bold)
+
+function Fit-ListViewColumns([System.Windows.Forms.ListView]$lv) {
+  if ($lv.Columns.Count -lt 2 -or $lv.ClientSize.Width -le 0) { return }
+  $other = 0
+  for ($i = 0; $i -lt $lv.Columns.Count; $i++) {
+    if ($i -ne 1) { $other += $lv.Columns[$i].Width }
+  }
+  $lv.Columns[1].Width = [Math]::Max(180, $lv.ClientSize.Width - $other - 2)
+}
+
+function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv) {
+  $lv.Add_SizeChanged({ Fit-ListViewColumns $this })
+
+  $lv.Add_DrawColumnHeader({
+    param($sender, $e)
+    $pal = $Script:Palette
+    $hBrush = New-Object System.Drawing.SolidBrush($pal.HeaderBg)
+    $e.Graphics.FillRectangle($hBrush, $e.Bounds)
+    $hBrush.Dispose()
+
+    $bPen = New-Object System.Drawing.Pen($pal.Border)
+    $e.Graphics.DrawLine($bPen, $e.Bounds.Left, $e.Bounds.Bottom - 1, $e.Bounds.Right, $e.Bounds.Bottom - 1)
+    $e.Graphics.DrawLine($bPen, $e.Bounds.Right - 1, $e.Bounds.Top + 4, $e.Bounds.Right - 1, $e.Bounds.Bottom - 4)
+    $bPen.Dispose()
+
+    $rect = New-Object System.Drawing.Rectangle($e.Bounds.X + 8, $e.Bounds.Y, [Math]::Max(1, $e.Bounds.Width - 12), $e.Bounds.Height)
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $sender.Font, $rect, $pal.Muted, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
+  })
+
+  $lv.Add_DrawItem({
+    param($sender, $e)
+    $pal = $Script:Palette
+    $rowBg = if ($e.Item.Selected) { $pal.SelectionBg } else { $pal.Surface }
+    $rBrush = New-Object System.Drawing.SolidBrush($rowBg)
+    $e.Graphics.FillRectangle($rBrush, $e.Bounds)
+    $rBrush.Dispose()
+
+    $bPen = New-Object System.Drawing.Pen($pal.Border)
+    $e.Graphics.DrawLine($bPen, $e.Bounds.Left, $e.Bounds.Bottom - 1, $e.Bounds.Right, $e.Bounds.Bottom - 1)
+    $bPen.Dispose()
+  })
+
+  $lv.Add_DrawSubItem({
+    param($sender, $e)
+    $pal = $Script:Palette
+    $textColor = if ($e.Item.Selected) {
+      $pal.Fg
+    } elseif ($e.ColumnIndex -eq 0 -or $e.ColumnIndex -eq ($sender.Columns.Count - 1)) {
+      if ($e.Item.ForeColor -ne [System.Drawing.Color]::Empty -and $e.Item.ForeColor -ne $sender.ForeColor) { $e.Item.ForeColor } else { $pal.Fg }
+    } else {
+      $pal.Fg
+    }
+    $rect = New-Object System.Drawing.Rectangle($e.Bounds.X + 8, $e.Bounds.Y, [Math]::Max(1, $e.Bounds.Width - 12), $e.Bounds.Height)
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.SubItem.Text, $sender.Font, $rect, $textColor, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
+  })
+}
+
+Attach-OwnerDrawListView $ListScan
+Attach-OwnerDrawListView $ListLog
+Attach-OwnerDrawListView $ListBin
 
 # ---------------------------------------------------------------------------
 # UI Refresh & Theme / Localization Application
@@ -1086,40 +1310,119 @@ function Save-CurrentUiSettings {
   Save-AppSettings $Settings
 }
 
+function Update-TabStyles {
+  $pal = $Script:Palette
+  $map = @{
+    'scan'     = @{ Btn = $BtnTabScan; Page = $TabPageScan }
+    'log'      = @{ Btn = $BtnTabLog; Page = $TabPageLog }
+    'bin'      = @{ Btn = $BtnTabBin; Page = $TabPageBin }
+    'schedule' = @{ Btn = $BtnTabSchedule; Page = $TabPageSchedule }
+  }
+  foreach ($k in $map.Keys) {
+    $isAct = ($Script:ActiveTabKey -eq $k)
+    $btn = $map[$k].Btn
+    $pg  = $map[$k].Page
+    $pg.Visible = $isAct
+    if ($isAct) {
+      $btn.BackColor = $pal.Bg
+      $btn.ForeColor = $pal.Fg
+      $btn.Font = $Script:BoldFont
+    } else {
+      $btn.BackColor = $pal.HeaderBg
+      $btn.ForeColor = $pal.Muted
+      $btn.Font = $Form.Font
+    }
+  }
+}
+
 function Apply-UiTheme {
   $dark = Resolve-DarkTheme $Settings.Theme
-  $bg       = if ($dark) { [System.Drawing.Color]::FromArgb(15, 23, 42) }  else { [System.Drawing.Color]::FromArgb(248, 250, 252) }
-  $surface  = if ($dark) { [System.Drawing.Color]::FromArgb(30, 41, 59) }  else { [System.Drawing.Color]::White }
-  $fg       = if ($dark) { [System.Drawing.Color]::FromArgb(241, 245, 249) } else { [System.Drawing.Color]::FromArgb(15, 23, 42) }
-  $muted    = if ($dark) { [System.Drawing.Color]::FromArgb(148, 163, 184) } else { [System.Drawing.Color]::FromArgb(71, 85, 105) }
-  $accent   = [System.Drawing.Color]::FromArgb(37, 99, 235)
+  $pal = $Script:Palette
+  $pal.Dark        = $dark
+  $pal.Bg          = if ($dark) { [System.Drawing.Color]::FromArgb(32, 32, 32) }    else { [System.Drawing.Color]::FromArgb(243, 244, 246) }
+  $pal.Surface     = if ($dark) { [System.Drawing.Color]::FromArgb(43, 43, 43) }    else { [System.Drawing.Color]::White }
+  $pal.ControlBg   = if ($dark) { [System.Drawing.Color]::FromArgb(51, 51, 51) }    else { [System.Drawing.Color]::White }
+  $pal.HeaderBg    = if ($dark) { [System.Drawing.Color]::FromArgb(38, 38, 38) }    else { [System.Drawing.Color]::FromArgb(248, 250, 252) }
+  $pal.Border      = if ($dark) { [System.Drawing.Color]::FromArgb(63, 63, 70) }    else { [System.Drawing.Color]::FromArgb(226, 232, 240) }
+  $pal.Fg          = if ($dark) { [System.Drawing.Color]::FromArgb(244, 244, 245) } else { [System.Drawing.Color]::FromArgb(24, 24, 27) }
+  $pal.Muted       = if ($dark) { [System.Drawing.Color]::FromArgb(161, 161, 170) } else { [System.Drawing.Color]::FromArgb(100, 116, 139) }
+  $pal.Accent      = if ($dark) { [System.Drawing.Color]::FromArgb(0, 120, 212) }   else { [System.Drawing.Color]::FromArgb(0, 103, 192) }
+  $pal.SelectionBg = if ($dark) { [System.Drawing.Color]::FromArgb(55, 65, 81) }    else { [System.Drawing.Color]::FromArgb(219, 234, 254) }
 
-  $Form.BackColor = $bg
-  $Form.ForeColor = $fg
-  $TopPanel.BackColor = $surface
-  $BottomPanel.BackColor = $surface
-  $LblSummary.ForeColor = $muted
+  if ($Form.IsHandleCreated) {
+    try { [CadPurgeDwm]::SetDarkTitleBar($Form.Handle, $dark) } catch { }
+  }
+
+  $Form.BackColor = $pal.Bg
+  $Form.ForeColor = $pal.Fg
+  $TopPanel.BackColor = $pal.Surface
+  $TopPanel.ForeColor = $pal.Fg
+  $TabBar.BackColor = $pal.HeaderBg
+  $ProgressPanel.BackColor = $pal.HeaderBg
+  $ProgressPanel.ForeColor = $pal.Fg
+  $LblProgress.ForeColor = $pal.Fg
+  $BottomPanel.BackColor = $pal.Surface
+  $BottomPanel.ForeColor = $pal.Fg
+  $LblSummary.ForeColor = $pal.Muted
 
   foreach ($tp in @($TabPageScan, $TabPageLog, $TabPageBin, $TabPageSchedule)) {
-    $tp.BackColor = $bg
-    $tp.ForeColor = $fg
+    $tp.BackColor = $pal.Bg
+    $tp.ForeColor = $pal.Fg
   }
   foreach ($p in @($ScanOpts, $LogToolbar, $BinToolbar)) {
-    $p.BackColor = $surface
-    $p.ForeColor = $fg
+    $p.BackColor = $pal.Bg
+    $p.ForeColor = $pal.Fg
   }
   foreach ($lv in @($ListScan, $ListLog, $ListBin)) {
-    $lv.BackColor = $surface
-    $lv.ForeColor = $fg
+    $lv.BackColor = $pal.Surface
+    $lv.ForeColor = $pal.Fg
+    $lv.Invalidate()
   }
   foreach ($tb in @($TxtRoot, $TxtPurgeExe, $TxtTime)) {
-    $tb.BackColor = $surface
-    $tb.ForeColor = $fg
+    $tb.BackColor = $pal.ControlBg
+    $tb.ForeColor = $pal.Fg
+    $tb.BorderStyle = 'FixedSingle'
+  }
+  foreach ($num in @($NumKeep, $NumRetention)) {
+    $num.BackColor = $pal.ControlBg
+    $num.ForeColor = $pal.Fg
+    $num.BorderStyle = 'FixedSingle'
+  }
+  foreach ($cmb in @($CmbLang, $CmbTheme, $CmbFreq, $CmbWeekday)) {
+    $cmb.BackColor = $pal.ControlBg
+    $cmb.ForeColor = $pal.Fg
+    $cmb.FlatStyle = if ($dark) { 'Flat' } else { 'Standard' }
+  }
+  foreach ($btn in @($BtnBrowse, $BtnScan, $BtnLogRestore, $BtnOpenCsv, $BtnBinRestore, $BtnBinDelPerm, $BtnBinExpired, $BtnBinEmpty, $BtnAutoExe, $BtnTestExe, $BtnInstallTask, $BtnRemoveTask)) {
+    if ($dark) {
+      $btn.FlatStyle = 'Flat'
+      $btn.BackColor = $pal.ControlBg
+      $btn.ForeColor = $pal.Fg
+      $btn.FlatAppearance.BorderColor = $pal.Border
+      $btn.FlatAppearance.BorderSize = 1
+    } else {
+      $btn.FlatStyle = 'Standard'
+      $btn.UseVisualStyleBackColor = $true
+      $btn.ForeColor = $pal.Fg
+    }
   }
 
-  $BtnRunPurge.BackColor = $accent
+  $BtnRunPurge.FlatStyle = 'Flat'
+  $BtnRunPurge.FlatAppearance.BorderSize = 0
+  $BtnRunPurge.BackColor = $pal.Accent
   $BtnRunPurge.ForeColor = [System.Drawing.Color]::White
+
+  Update-TabStyles
 }
+
+$Form.Add_HandleCreated({
+  try { [CadPurgeDwm]::SetDarkTitleBar($Form.Handle, (Resolve-DarkTheme $Settings.Theme)) } catch { }
+})
+
+$BtnTabScan.Add_Click({     $Script:ActiveTabKey = 'scan';     Update-TabStyles })
+$BtnTabLog.Add_Click({      $Script:ActiveTabKey = 'log';      Update-TabStyles })
+$BtnTabBin.Add_Click({      $Script:ActiveTabKey = 'bin';      Update-TabStyles })
+$BtnTabSchedule.Add_Click({ $Script:ActiveTabKey = 'schedule'; Update-TabStyles })
 
 function Refresh-AllViews {
   $lang = Resolve-LangCode $Settings.Language
@@ -1140,11 +1443,11 @@ function Refresh-AllViews {
     $stText = if ($item.Status -eq 'obsolete') { $t.StatusObsolete } else { $t.StatusKeep }
     [void]$li.SubItems.Add($stText)
     if ($item.Status -eq 'obsolete') {
-      $li.ForeColor = [System.Drawing.Color]::FromArgb(217, 119, 6)
+      $li.ForeColor = if ($Script:Palette.Dark) { [System.Drawing.Color]::FromArgb(251, 191, 36) } else { [System.Drawing.Color]::FromArgb(217, 119, 6) }
       $obsCount++
       $reclaimBytes += $item.SizeBytes
     } else {
-      $li.ForeColor = [System.Drawing.Color]::FromArgb(5, 150, 105)
+      $li.ForeColor = if ($Script:Palette.Dark) { [System.Drawing.Color]::FromArgb(52, 211, 153) } else { [System.Drawing.Color]::FromArgb(5, 150, 105) }
     }
     [void]$ListScan.Items.Add($li)
   }
@@ -1210,11 +1513,11 @@ function Apply-Localization {
   $lang = Resolve-LangCode $Settings.Language
   $t = $Translations[$lang]
 
-  $Form.Text              = $t.AppTitle
-  $TabPageScan.Text       = $t.TabScan
-  $TabPageLog.Text        = $t.TabLog
-  $TabPageBin.Text        = $t.TabBin
-  $TabPageSchedule.Text   = $t.TabSchedule
+  $Form.Text              = "$($t.AppTitle) v$($Script:AppVersionDisplay)"
+  $BtnTabScan.Text        = $t.TabScan
+  $BtnTabLog.Text         = $t.TabLog
+  $BtnTabBin.Text         = $t.TabBin
+  $BtnTabSchedule.Text    = $t.TabSchedule
   $LblRoot.Text           = $t.RootFolder
   $BtnBrowse.Text         = $t.Browse
   $BtnScan.Text           = $t.ScanNow
@@ -1250,6 +1553,13 @@ function Apply-Localization {
   $CmbFreq.SelectedIndex = $selFreqIdx
 
   $CmbLang.Items[0] = "$($t.SystemDefault) ($($LangLabels[(Resolve-LangCode 'system')]))"
+
+  $selThemeIdx = $ThemeCodes.IndexOf($Settings.Theme)
+  if ($selThemeIdx -lt 0) { $selThemeIdx = 0 }
+  $CmbTheme.Items[0] = $t.ThemeSystem
+  $CmbTheme.Items[1] = $t.ThemeLight
+  $CmbTheme.Items[2] = $t.ThemeDark
+  $CmbTheme.SelectedIndex = $selThemeIdx
   $Script:SuppressEvents = $false
 
   $ListScan.Columns.Clear()
@@ -1272,6 +1582,10 @@ function Apply-Localization {
   [void]$ListBin.Columns.Add($t.ColSize, 100)
   [void]$ListBin.Columns.Add($t.ColDate, 160)
   [void]$ListBin.Columns.Add($t.ColExpires, 120)
+
+  Fit-ListViewColumns $ListScan
+  Fit-ListViewColumns $ListLog
+  Fit-ListViewColumns $ListBin
 
   Refresh-AllViews
 }
@@ -1344,9 +1658,11 @@ $CmbLang.Add_SelectedIndexChanged({
 
 $CmbTheme.Add_SelectedIndexChanged({
   if ($Script:SuppressEvents) { return }
-  $Settings.Theme = $CmbTheme.SelectedItem.ToString()
+  $idx = $CmbTheme.SelectedIndex
+  $Settings.Theme = if ($idx -ge 0 -and $idx -lt $ThemeCodes.Count) { $ThemeCodes[$idx] } else { 'system' }
   Save-AppSettings $Settings
   Apply-UiTheme
+  Refresh-AllViews
 })
 
 $CmbFreq.Add_SelectedIndexChanged({
@@ -1365,18 +1681,51 @@ $BtnRunPurge.Add_Click({
     return
   }
 
-  $res = Invoke-CadPurgeRun $root $ChkRecursive.Checked ([int]$NumKeep.Value) ([int]$NumRetention.Value) $ChkAux.Checked
-  Refresh-AllViews
+  $ProgressPanel.Visible = $true
+  $ProgressBar.Value = 0
+  $LblProgress.Text = $t.ProgScanning
+  $BtnRunPurge.Enabled = $false
+  $BtnScan.Enabled = $false
+  $BtnBrowse.Enabled = $false
+  [System.Windows.Forms.Application]::DoEvents()
 
-  if ($res.Count -eq 0) {
-    [System.Windows.Forms.MessageBox]::Show($t.NothingToPurge, $t.AppTitle) | Out-Null
-    return
+  $progressHandler = {
+    param([int]$pct, [string]$stage, [int]$idx, [int]$tot, [string]$fname)
+    $tr = $Translations[(Resolve-LangCode $Settings.Language)]
+    $ProgressBar.Value = [Math]::Min(100, [Math]::Max(0, $pct))
+    $LblProgress.Text = switch ($stage) {
+      'clean'  { $tr.ProgCleaningBin }
+      'scan'   { $tr.ProgScanning }
+      'move'   { $tr.ProgMovingFmt -f $idx, $tot, $fname }
+      'delete' { $tr.ProgDeletingFmt -f $idx, $tot, $fname }
+      'log'    { $tr.ProgWritingLog }
+      default  { $LblProgress.Text }
+    }
+    [System.Windows.Forms.Application]::DoEvents()
   }
 
-  $sizeText = Format-ByteSize $res.Bytes
-  $msg = if ($res.Direct) { $t.PurgeDoneDirect -f $res.Count, $sizeText } else { $t.PurgeDoneBin -f $res.Count, $sizeText }
-  if ($ChkNotify.Checked) { Show-WindowsBalloon $t.AppTitle $msg }
-  [System.Windows.Forms.MessageBox]::Show($msg, $t.AppTitle) | Out-Null
+  try {
+    $res = Invoke-CadPurgeRun $root $ChkRecursive.Checked ([int]$NumKeep.Value) ([int]$NumRetention.Value) $ChkAux.Checked $progressHandler
+    Refresh-AllViews
+
+    if ($res.Count -eq 0) {
+      $ProgressBar.Value = 100
+      $LblProgress.Text = $t.NothingToPurge
+      [System.Windows.Forms.MessageBox]::Show($t.NothingToPurge, $t.AppTitle) | Out-Null
+      return
+    }
+
+    $sizeText = Format-ByteSize $res.Bytes
+    $ProgressBar.Value = 100
+    $LblProgress.Text = $t.ProgDoneFmt -f $res.Count, $sizeText
+    $msg = if ($res.Direct) { $t.PurgeDoneDirect -f $res.Count, $sizeText } else { $t.PurgeDoneBin -f $res.Count, $sizeText }
+    if ($ChkNotify.Checked) { Show-WindowsBalloon $t.AppTitle $msg }
+    [System.Windows.Forms.MessageBox]::Show($msg, $t.AppTitle) | Out-Null
+  } finally {
+    $BtnRunPurge.Enabled = $true
+    $BtnScan.Enabled = $true
+    $BtnBrowse.Enabled = $true
+  }
 })
 
 $BtnLogRestore.Add_Click({ Restore-Rows $ListLog.SelectedItems })
