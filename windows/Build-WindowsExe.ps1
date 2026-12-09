@@ -15,7 +15,8 @@ $ErrorActionPreference = 'Stop'
 
 if (-not (Get-Module -ListAvailable -Name ps2exe)) {
   Write-Host 'Installing ps2exe module from PSGallery...'
-  Install-Module -Name ps2exe -Scope CurrentUser -Force -AllowClobber
+  try { Set-PSRepository -Name PSGallery -InstallationPolicy Trusted -ErrorAction SilentlyContinue } catch { }
+  Install-Module -Name ps2exe -Repository PSGallery -Scope CurrentUser -Force -AllowClobber
 }
 
 $OutDir = Split-Path -Parent $OutputExe

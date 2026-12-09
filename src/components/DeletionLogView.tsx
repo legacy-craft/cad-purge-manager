@@ -123,7 +123,7 @@ export const DeletionLogView: React.FC<DeletionLogViewProps> = ({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
               {filteredLogs.map((entry) => {
                 const daysLeft = getDaysRemaining(entry.expiresAt);
-                const canRestore = entry.status === 'in_bin' && daysLeft > 0;
+                const canRestore = entry.status === 'in_bin';
 
                 return (
                   <tr

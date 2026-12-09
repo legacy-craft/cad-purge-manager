@@ -4,6 +4,8 @@ A desktop-installable (PWA) and Windows utility for cleaning up obsolete version
 
 > **Trademark & Copyright Disclaimer:** **CAD Purge Manager** is an independent open-source utility compatible with **PTC® Creo® Parametric** file-versioning conventions. It is **not affiliated with, endorsed by, or sponsored by PTC Inc.** PTC and Creo are registered trademarks of PTC Inc.
 
+![CAD Purge Manager workspace screenshot](public/assets/aistudio/Screenshot_1_9bcfef0a.png)
+
 ---
 
 ## What is the PTC Creo `purge` Command?
@@ -76,6 +78,14 @@ Build Windows `.exe` locally (PowerShell on Windows):
 cd windows
 .\Build-WindowsExe.ps1
 ```
+
+---
+
+## Scope & Maintenance
+
+CAD Purge Manager is a personal "scratch your own itch" project built primarily for my own daily use on older hardware, and the current release already covers everything I need. I'm sharing it under GPLv3 in the hope that others find it useful too.
+
+You are very welcome to share feedback, report bugs, or fork the repository to adapt it to your own workflow — just keep in mind that future updates and fixes will mainly follow my own day-to-day needs and available time rather than a public feature roadmap.
 
 ---
 

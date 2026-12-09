@@ -482,6 +482,43 @@ export default function App() {
     t,
   ]);
 
+  // In-app scheduler loop when the user leaves the desktop/PWA window open
+  const lastAutoSlotRef = useRef<string>('');
+  useEffect(() => {
+    if (!config.enabled) return;
+
+    const checkSchedule = () => {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      // JS getDay(): 0 Sun..6 Sat -> 1 Mon..7 Sun
+      const isoWeekday = now.getDay() === 0 ? 7 : now.getDay();
+
+      let shouldRun = false;
+      let slotKey = '';
+
+      if (config.frequency === 'hourly') {
+        shouldRun = now.getMinutes() === 0;
+        slotKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}`;
+      } else if (config.frequency === 'daily') {
+        shouldRun = hhmm === config.time;
+        slotKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${hhmm}`;
+      } else if (config.frequency === 'weekly') {
+        shouldRun = isoWeekday === config.weekday && hhmm === config.time;
+        slotKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${hhmm}`;
+      }
+
+      if (shouldRun && lastAutoSlotRef.current !== slotKey) {
+        lastAutoSlotRef.current = slotKey;
+        void handleRunPurge();
+      }
+    };
+
+    checkSchedule();
+    const timer = window.setInterval(checkSchedule, 20_000);
+    return () => window.clearInterval(timer);
+  }, [config.enabled, config.frequency, config.time, config.weekday, handleRunPurge]);
+
   const handleRestore = async (logId: string) => {
     const entry = logs.find((l) => l.id === logId);
     if (!entry || entry.status !== 'in_bin') return;
@@ -701,11 +738,13 @@ export default function App() {
               <option value="system">
                 {t.systemDefault} ({LANGUAGE_LABELS[resolveSystemLanguage('system')]})
               </option>
-              {(Object.keys(LANGUAGE_LABELS) as ResolvedLanguage[]).map((code) => (
-                <option key={code} value={code}>
-                  {LANGUAGE_LABELS[code]}
-                </option>
-              ))}
+              {(Object.keys(LANGUAGE_LABELS) as ResolvedLanguage[])
+                .sort((a, b) => LANGUAGE_LABELS[a].localeCompare(LANGUAGE_LABELS[b]))
+                .map((code) => (
+                  <option key={code} value={code}>
+                    {LANGUAGE_LABELS[code]}
+                  </option>
+                ))}
             </select>
           </div>
 
@@ -871,7 +910,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* Windows 11 Style Toast Notifications */}
+      {/* Windows Style Toast Notifications */}
       {toasts.length > 0 && (
         <div
           className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]"
