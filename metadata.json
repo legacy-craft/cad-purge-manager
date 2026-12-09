@@ -1,0 +1,6 @@
+{
+  "name": "Creo Purge Manager",
+  "description": "Windows 11 utility and interactive workspace for PTC Creo file version purging, recursive cleanup, internal recycle bin recovery, scheduling, and PDF reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
