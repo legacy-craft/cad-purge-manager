@@ -6,17 +6,14 @@ import {
   FolderOpen,
   History,
   Info,
-  Laptop,
   Menu,
   Monitor,
   Moon,
   Play,
   Sun,
   Trash2,
-  WifiOff,
   X,
 } from 'lucide-react';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   formatBytes,
   LANGUAGE_LABELS,
@@ -46,7 +43,6 @@ import { PurgeWorkspaceView } from './components/PurgeWorkspaceView';
 import { DeletionLogView } from './components/DeletionLogView';
 import { RecycleBinView } from './components/RecycleBinView';
 import { ScheduleView } from './components/ScheduleView';
-import { Win11PackageView } from './components/Win11PackageView';
 
 const STORAGE_KEYS = {
   lang: 'purge_manager_lang_v1',
@@ -164,20 +160,7 @@ export default function App() {
   const directoryHandleRef = useRef<FileSystemDirectoryHandle | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Notifications & connectivity
-  const [isOnline, setIsOnline] = useState<boolean>(
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
-  useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
+  // Notifications
 
   const [toasts, setToasts] = useState<AppNotification[]>([]);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
@@ -640,7 +623,6 @@ export default function App() {
     { id: 'logs', label: t.navLogs, icon: History, count: logs.length },
     { id: 'bin', label: t.navBin, icon: Archive, count: binItems.length },
     { id: 'schedule', label: t.navSchedule, icon: CalendarClock },
-    { id: 'win11', label: t.navWin11, icon: Laptop },
   ];
 
   return (
@@ -719,9 +701,8 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Bottom System Preferences: Install App, Language & Theme */}
+        {/* Bottom System Preferences: Language & Theme */}
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
-          <PWAInstallButton label={t.installDesktopAppBtn} compact />
           <div className="space-y-1.5">
             <label
               htmlFor="lang-select"
@@ -899,14 +880,6 @@ export default function App() {
               }
             />
           )}
-
-          {activeTab === 'win11' && (
-            <Win11PackageView
-              language={resolvedLanguage}
-              rootFolder={rootFolder}
-              config={config}
-            />
-          )}
         </main>
       </div>
 
@@ -945,13 +918,6 @@ export default function App() {
               </button>
             </div>
           ))}
-        </div>
-      )}
-      {/* Offline Status Banner */}
-      {!isOnline && (
-        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-md bg-amber-600 text-white px-3 py-2 text-xs font-medium shadow-lg">
-          <WifiOff className="w-3.5 h-3.5 shrink-0" />
-          <span>{t.offlineNotice}</span>
         </div>
       )}
     </div>

@@ -3,7 +3,7 @@ export type LanguagePreference = 'system' | ResolvedLanguage;
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
-export type WorkspaceTab = 'purge' | 'logs' | 'bin' | 'schedule' | 'win11';
+export type WorkspaceTab = 'purge' | 'logs' | 'bin' | 'schedule';
 
 export type DataSourceMode = 'sample' | 'local_handle' | 'local_files';
 

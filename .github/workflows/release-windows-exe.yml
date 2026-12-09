@@ -1,4 +1,4 @@
-name: Build Web App and Windows EXE Release
+name: Build Windows Executable and Installer
 
 on:
   push:
@@ -7,42 +7,41 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-web:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
-      - run: npm run lint
-      - run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: cad-purge-manager-web-dist
-          path: dist/
-
-  build-windows-exe:
+  build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build PurgeManager.exe via PS2EXE
+
+      - name: Build portable CADPurgeManager.exe
         shell: pwsh
         run: |
-          ./windows/Build-WindowsExe.ps1 -OutputExe "./dist-win/PurgeManager.exe"
-      - uses: actions/upload-artifact@v4
+          ./windows/Build-WindowsExe.ps1 -OutputExe "./dist-win/CADPurgeManager.exe"
+
+      - name: Build classic installer CADPurgeManager-Setup.exe (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $cmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $iscc = $cmd.Source }
+          }
+          if (-not (Test-Path $iscc)) {
+            Write-Host "Installing Inno Setup via Chocolatey..."
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc ".\windows\CADPurgeManager.iss"
+
+      - name: Upload Windows binaries
+        uses: actions/upload-artifact@v4
         with:
-          name: cad-purge-manager-windows-exe
-          path: dist-win/PurgeManager.exe
+          name: cad-purge-manager-windows
+          path: |
+            dist-win/CADPurgeManager-Setup.exe
+            dist-win/CADPurgeManager.exe
 
   release:
-    needs: [build-web, build-windows-exe]
+    needs: [build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -50,8 +49,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: cad-purge-manager-windows-exe
+          name: cad-purge-manager-windows
           path: release-assets
       - uses: softprops/action-gh-release@v2
         with:
-          files: release-assets/PurgeManager.exe
+          files: |
+            release-assets/CADPurgeManager-Setup.exe
+            release-assets/CADPurgeManager.exe
