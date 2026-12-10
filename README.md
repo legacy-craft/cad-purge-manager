@@ -25,7 +25,7 @@ Because PTC Creo installs `purge.bat` / `purge.exe` inside its own loadpoint (ty
 
 - **Classic Versioned Windows Installer:** Install per-user via `CADPurgeManager-Setup-v<version>.exe` with Start Menu / Desktop shortcuts and a standard Windows uninstaller—no admin rights required.
 - **Recursive or Root-Only Scan:** Scan all nested subfolders or restrict cleanup to the selected root folder.
-- **Live Purge Progress Bar:** Displays the current stage and per-file progress (cleaning expired bin entries, scanning, moving/deleting each file, and writing the CSV log) while **Run Purge** executes.
+- **Live Scan & Purge Progress Bar:** Displays real-time folder/file progress while scanning projects and during **Run Purge** (cleaning expired bin entries, scanning, moving/deleting each file, and updating the CSV log).
 - **Safe Bin or Direct Deletion:** Move obsolete versions to `_PurgeBin` with configurable retention, empty the bin manually at any time, or set **0 days** for immediate permanent deletion.
 - **One-Click Restore from Log:** Restore any purged version back to its original folder from **Deletion Log** or **Internal Recycle Bin** before expiration.
 - **Auxiliary File Cleanup:** Optionally include `trail.txt.*`, `*.crc.*`, and `*.log.*`.
@@ -47,7 +47,7 @@ Because PTC Creo installs `purge.bat` / `purge.exe` inside its own loadpoint (ty
 ## Installation
 
 ### Classic Windows Installer (`CADPurgeManager-Setup-v<version>.exe`)
-1. Download **`CADPurgeManager-Setup-v<version>.exe`** (for example `CADPurgeManager-Setup-v1.0.0.exe`) from **GitHub Releases**.
+1. Download **`CADPurgeManager-Setup-v<version>.exe`** (for example `CADPurgeManager-Setup-v1.0.exe`) from **GitHub Releases**.
 2. Run the setup wizard to install **CAD Purge Manager** into your user profile (no administrator privileges required), with Start Menu / Desktop shortcuts and Windows **Installed Apps** uninstall support.
 
 ### Run Directly from PowerShell Source (Developers)
@@ -65,13 +65,13 @@ Requirements on Windows: PowerShell 5.1+ (built into Windows) and [Inno Setup 6]
 
 ```powershell
 # 1. Compile the application binary with embedded version metadata
-.\windows\Build-WindowsExe.ps1 -AppVersion 1.0.0
+.\windows\Build-WindowsExe.ps1 -AppVersion 1.0
 
-# 2. Build the classic CADPurgeManager-Setup-v1.0.0.exe installer
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.0.0 .\windows\CADPurgeManager.iss
+# 2. Build the classic CADPurgeManager-Setup-v1.0.exe installer
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.0 /DMyAppVersionFour=1.0.0.0 .\windows\CADPurgeManager.iss
 ```
 
-Pushing a version tag (e.g. `v1.0.0`) automatically builds **`CADPurgeManager-Setup-v1.0.0.exe`** via `.github/workflows/release-windows-exe.yml` and attaches it to GitHub Releases.
+Pushing a version tag (e.g. `v1.0` or `v1.0.1`) automatically builds **`CADPurgeManager-Setup-v<version>.exe`** via `.github/workflows/release-windows-exe.yml` and attaches it to GitHub Releases.
 
 ---
 

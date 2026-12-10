@@ -172,6 +172,11 @@ $Translations = @{
     FreqWeekly        = 'Weekly'
     ProgCleaningBin   = 'Checking expired items in _PurgeBin...'
     ProgScanning      = 'Scanning folder for obsolete file versions...'
+    ProgScanStart     = 'Starting folder scan...'
+    ProgScanDirFmt    = 'Scanning ({0} files): {1}'
+    ProgScanEvalFmt   = 'Evaluating versions ({0} files)...'
+    ProgScanPopFmt    = 'Loading table ({0} items)...'
+    ProgScanDoneFmt   = 'Scan complete: {0} files ({1} obsolete).'
     ProgMovingFmt     = 'Moving to _PurgeBin ({0}/{1}): {2}'
     ProgDeletingFmt   = 'Deleting permanently ({0}/{1}): {2}'
     ProgWritingLog    = 'Updating purge_history.csv...'
@@ -242,6 +247,11 @@ $Translations = @{
     FreqWeekly        = 'Settimanale'
     ProgCleaningBin   = 'Controllo file scaduti in _PurgeBin...'
     ProgScanning      = 'Scansione cartella e ricerca versioni obsolete...'
+    ProgScanStart     = 'Avvio scansione cartella...'
+    ProgScanDirFmt    = 'Scansione ({0} file): {1}'
+    ProgScanEvalFmt   = 'Valutazione versioni ({0} file)...'
+    ProgScanPopFmt    = 'Caricamento tabella ({0} elementi)...'
+    ProgScanDoneFmt   = 'Scansione completata: {0} file ({1} obsoleti).'
     ProgMovingFmt     = 'Spostamento in _PurgeBin ({0}/{1}): {2}'
     ProgDeletingFmt   = 'Eliminazione definitiva ({0}/{1}): {2}'
     ProgWritingLog    = 'Aggiornamento purge_history.csv...'
@@ -312,6 +322,11 @@ $Translations = @{
     FreqWeekly        = 'Wochentlich'
     ProgCleaningBin   = 'Prufe abgelaufene Dateien in _PurgeBin...'
     ProgScanning      = 'Ordner wird nach veralteten Versionen durchsucht...'
+    ProgScanStart     = 'Ordnerscan wird gestartet...'
+    ProgScanDirFmt    = 'Scanne ({0} Dateien): {1}'
+    ProgScanEvalFmt   = 'Werte Versionen aus ({0} Dateien)...'
+    ProgScanPopFmt    = 'Lade Tabelle ({0} Eintrage)...'
+    ProgScanDoneFmt   = 'Scan abgeschlossen: {0} Dateien ({1} veraltet).'
     ProgMovingFmt     = 'Verschiebe nach _PurgeBin ({0}/{1}): {2}'
     ProgDeletingFmt   = 'Endgultiges Loschen ({0}/{1}): {2}'
     ProgWritingLog    = 'Aktualisiere purge_history.csv...'
@@ -382,6 +397,11 @@ $Translations = @{
     FreqWeekly        = 'Hebdomadaire'
     ProgCleaningBin   = 'Verification des fichiers expires dans _PurgeBin...'
     ProgScanning      = 'Analyse du dossier en cours...'
+    ProgScanStart     = 'Demarrage de l''analyse...'
+    ProgScanDirFmt    = 'Analyse ({0} fichiers) : {1}'
+    ProgScanEvalFmt   = 'Evaluation des versions ({0} fichiers)...'
+    ProgScanPopFmt    = 'Chargement du tableau ({0} elements)...'
+    ProgScanDoneFmt   = 'Analyse terminee : {0} fichiers ({1} obsoletes).'
     ProgMovingFmt     = 'Deplacement vers _PurgeBin ({0}/{1}) : {2}'
     ProgDeletingFmt   = 'Suppression definitive ({0}/{1}) : {2}'
     ProgWritingLog    = 'Mise a jour de purge_history.csv...'
@@ -452,6 +472,11 @@ $Translations = @{
     FreqWeekly        = 'Semanal'
     ProgCleaningBin   = 'Comprobando archivos caducados en _PurgeBin...'
     ProgScanning      = 'Escaneando carpeta en busca de versiones obsoletas...'
+    ProgScanStart     = 'Iniciando escaneo de carpeta...'
+    ProgScanDirFmt    = 'Escaneando ({0} archivos): {1}'
+    ProgScanEvalFmt   = 'Evaluando versiones ({0} archivos)...'
+    ProgScanPopFmt    = 'Cargando tabla ({0} elementos)...'
+    ProgScanDoneFmt   = 'Escaneo completo: {0} archivos ({1} obsoletos).'
     ProgMovingFmt     = 'Moviendo a _PurgeBin ({0}/{1}): {2}'
     ProgDeletingFmt   = 'Eliminando definitivamente ({0}/{1}): {2}'
     ProgWritingLog    = 'Actualizando purge_history.csv...'
@@ -522,6 +547,11 @@ $Translations = @{
     FreqWeekly        = 'Veckovis'
     ProgCleaningBin   = 'Kontrollerar utgangna filer i _PurgeBin...'
     ProgScanning      = 'Skannar mapp efter foraldrade versioner...'
+    ProgScanStart     = 'Startar mappskanning...'
+    ProgScanDirFmt    = 'Skannar ({0} filer): {1}'
+    ProgScanEvalFmt   = 'Utvarderar versioner ({0} filer)...'
+    ProgScanPopFmt    = 'Laddar tabell ({0} objekt)...'
+    ProgScanDoneFmt   = 'Skanning klar: {0} filer ({1} foraldrade).'
     ProgMovingFmt     = 'Flyttar till _PurgeBin ({0}/{1}): {2}'
     ProgDeletingFmt   = 'Raderar permanent ({0}/{1}): {2}'
     ProgWritingLog    = 'Uppdaterar purge_history.csv...'
@@ -622,68 +652,124 @@ function Test-AuxiliaryVersionedFile([string]$name) {
   )
 }
 
-function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [bool]$includeAux) {
+function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [bool]$includeAux, [scriptblock]$OnScanProgress = $null) {
   $results = New-Object System.Collections.Generic.List[PSObject]
   if (-not $root -or -not (Test-Path $root)) { return $results }
 
-  $binRoot = Join-Path $root '_PurgeBin'
-  $searchParams = @{ Path = $root; File = $true; ErrorAction = 'SilentlyContinue' }
-  if ($isRecursive) { $searchParams.Recurse = $true }
+  $rootDirInfo = New-Object System.IO.DirectoryInfo($root)
+  if (-not $rootDirInfo.Exists) { return $results }
+  $rootPrefix = $rootDirInfo.FullName.TrimEnd('\')
 
-  $files = Get-ChildItem @searchParams | Where-Object {
-    $_.FullName -notlike "$binRoot\*" -and $_.FullName -ne $binRoot
-  }
+  $sw = [System.Diagnostics.Stopwatch]::StartNew()
+  $lastTickMs = -1000L
 
   $groups = @{}
-  foreach ($f in $files) {
-    $isAux = Test-AuxiliaryVersionedFile $f.Name
-    if ($isAux) {
-      if ($includeAux) {
-        $relFolder = if ($f.DirectoryName.Length -gt $root.Length) { $f.DirectoryName.Substring($root.Length).TrimStart('\') } else { '.' }
-        $results.Add([PSCustomObject]@{
-          File         = $f
-          Name         = $f.Name
-          RelFolder    = $relFolder
-          Version      = 0
-          SizeBytes    = $f.Length
-          Status       = 'obsolete'
-          IsAuxiliary  = $true
-        })
-      }
-      continue
-    }
+  $queue = New-Object System.Collections.Generic.Queue[System.IO.DirectoryInfo]
+  $queue.Enqueue($rootDirInfo)
+  $dirsVisited = 0
+  $dirsDiscovered = 1
+  $filesSeen = 0
 
-    if ($f.Name -match '^(.+)\.([a-zA-Z0-9_]+)\.(\d+)$') {
-      $base = $Matches[1]
-      $ext  = $Matches[2].ToLowerInvariant()
-      $ver  = [int]$Matches[3]
-      if ($TargetExts.Contains($ext) -and $ver -gt 0) {
-        $gKey = "$($f.DirectoryName)|$base.$ext"
-        if (-not $groups.ContainsKey($gKey)) {
-          $groups[$gKey] = New-Object System.Collections.Generic.List[PSObject]
-        }
-        $groups[$gKey].Add([PSCustomObject]@{ File = $f; Ver = $ver })
-      }
-    }
+  if ($OnScanProgress) {
+    & $OnScanProgress 5 'scan_start' $filesSeen $rootDirInfo.Name
+    $lastTickMs = $sw.ElapsedMilliseconds
   }
 
+  while ($queue.Count -gt 0) {
+    $dir = $queue.Dequeue()
+    $dirsVisited++
+
+    $dirTrimmed = $dir.FullName.TrimEnd('\')
+    $relFolder = if ($dirTrimmed.Length -gt $rootPrefix.Length) {
+      $dirTrimmed.Substring($rootPrefix.Length).TrimStart('\')
+    } else { '.' }
+
+    if ($isRecursive) {
+      try {
+        foreach ($sub in $dir.EnumerateDirectories()) {
+          if ($sub.Name.Equals('_PurgeBin', [StringComparison]::OrdinalIgnoreCase)) { continue }
+          $queue.Enqueue($sub)
+          $dirsDiscovered++
+        }
+      } catch { }
+    }
+
+    if ($OnScanProgress -and (($sw.ElapsedMilliseconds - $lastTickMs) -ge 55 -or $dirsVisited -eq 1)) {
+      $pct = 5 + [int][Math]::Min(75, [Math]::Floor(($dirsVisited / [Math]::Max(1, $dirsDiscovered)) * 75))
+      & $OnScanProgress $pct 'scan_dir' $filesSeen $relFolder
+      $lastTickMs = $sw.ElapsedMilliseconds
+    }
+
+    try {
+      foreach ($f in $dir.EnumerateFiles()) {
+        $filesSeen++
+        $isAux = Test-AuxiliaryVersionedFile $f.Name
+        if ($isAux) {
+          if ($includeAux) {
+            $results.Add([PSCustomObject]@{
+              File        = $f
+              Name        = $f.Name
+              RelFolder   = $relFolder
+              Version     = 0
+              SizeBytes   = $f.Length
+              Status      = 'obsolete'
+              IsAuxiliary = $true
+            })
+          }
+          continue
+        }
+
+        if ($f.Name -match '^(.+)\.([a-zA-Z0-9_]+)\.(\d+)$') {
+          $base = $Matches[1]
+          $ext  = $Matches[2].ToLowerInvariant()
+          $ver  = [int]$Matches[3]
+          if ($TargetExts.Contains($ext) -and $ver -gt 0) {
+            $gKey = "$($dir.FullName)|$base.$ext"
+            if (-not $groups.ContainsKey($gKey)) {
+              $groups[$gKey] = New-Object System.Collections.Generic.List[PSObject]
+            }
+            $groups[$gKey].Add([PSCustomObject]@{ File = $f; Ver = $ver; RelFolder = $relFolder })
+          }
+        }
+
+        if ($OnScanProgress -and (($sw.ElapsedMilliseconds - $lastTickMs) -ge 55)) {
+          $pct = 5 + [int][Math]::Min(75, [Math]::Floor(($dirsVisited / [Math]::Max(1, $dirsDiscovered)) * 75))
+          & $OnScanProgress $pct 'scan_dir' $filesSeen $relFolder
+          $lastTickMs = $sw.ElapsedMilliseconds
+        }
+      }
+    } catch { }
+  }
+
+  if ($OnScanProgress) {
+    & $OnScanProgress 84 'scan_eval' $filesSeen ''
+    $lastTickMs = $sw.ElapsedMilliseconds
+  }
+
+  $groupTotal = $groups.Count
+  $groupIdx = 0
   foreach ($key in $groups.Keys) {
+    $groupIdx++
     $sorted = $groups[$key] | Sort-Object Ver -Descending
     $idx = 0
     foreach ($item in $sorted) {
       $f = $item.File
-      $relFolder = if ($f.DirectoryName.Length -gt $root.Length) { $f.DirectoryName.Substring($root.Length).TrimStart('\') } else { '.' }
       $status = if ($idx -lt $keepCount) { 'keep' } else { 'obsolete' }
       $results.Add([PSCustomObject]@{
-        File         = $f
-        Name         = $f.Name
-        RelFolder    = $relFolder
-        Version      = $item.Ver
-        SizeBytes    = $f.Length
-        Status       = $status
-        IsAuxiliary  = $false
+        File        = $f
+        Name        = $f.Name
+        RelFolder   = $item.RelFolder
+        Version     = $item.Ver
+        SizeBytes   = $f.Length
+        Status      = $status
+        IsAuxiliary = $false
       })
       $idx++
+    }
+    if ($OnScanProgress -and (($sw.ElapsedMilliseconds - $lastTickMs) -ge 75)) {
+      $pct = 84 + [int][Math]::Min(10, [Math]::Floor(($groupIdx / [Math]::Max(1, $groupTotal)) * 10))
+      & $OnScanProgress $pct 'scan_eval' $filesSeen ''
+      $lastTickMs = $sw.ElapsedMilliseconds
     }
   }
 
@@ -730,8 +816,15 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
   if ($OnProgress) { & $OnProgress 5 'clean' 0 0 '' }
   [void](Invoke-PurgeExpiredInBin $root $retDays)
 
-  if ($OnProgress) { & $OnProgress 15 'scan' 0 0 '' }
-  $scanned = Scan-CadWorkspace $root $isRecursive $keepCount $includeAux
+  if ($OnProgress) { & $OnProgress 10 'scan' 0 0 '' }
+  $scanAdapter = if ($OnProgress) {
+    {
+      param([int]$sPct, [string]$sStage, [int]$sCount, [string]$sFolder)
+      $mapped = 10 + [int][Math]::Floor(($sPct / 100.0) * 18)
+      & $OnProgress $mapped $sStage $sCount 0 $sFolder
+    }
+  } else { $null }
+  $scanned = Scan-CadWorkspace $root $isRecursive $keepCount $includeAux $scanAdapter
   $obsolete = @($scanned | Where-Object { $_.Status -eq 'obsolete' })
 
   if ($obsolete.Count -eq 0) {
@@ -751,7 +844,7 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
   foreach ($item in $obsolete) {
     $idx++
     $f = $item.File
-    $pct = 20 + [int][Math]::Floor(($idx / [Math]::Max(1, $total)) * 70)
+    $pct = 30 + [int][Math]::Floor(($idx / [Math]::Max(1, $total)) * 62)
     $stage = if ($retDays -le 0) { 'delete' } else { 'move' }
     if ($OnProgress) { & $OnProgress $pct $stage $idx $total $f.Name }
 
@@ -837,7 +930,8 @@ $Form.StartPosition = 'CenterScreen'
 $Form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 
 # Try to load own executable icon & version
-$Script:AppVersionDisplay = '1.0.0'
+$Script:AppVersionDisplay = '1.0'
+$Script:IsBusy = $false
 try {
   $exePath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
   if ($exePath -and $exePath.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase) -and -not ($exePath -match '(powershell|pwsh)\.exe$')) {
@@ -846,11 +940,12 @@ try {
     $verRaw = if ($fv -and $fv.FileVersion) { $fv.FileVersion } elseif ($fv -and $fv.ProductVersion) { $fv.ProductVersion } else { '' }
     if ($verRaw) {
       $verClean = ($verRaw.Trim() -split '[^0-9.]')[0]
-      $parts = @($verClean.Split('.') | Where-Object { $_ -ne '' })
-      if ($parts.Count -ge 3) {
-        $Script:AppVersionDisplay = "$($parts[0]).$($parts[1]).$($parts[2])"
-      } elseif ($verClean) {
-        $Script:AppVersionDisplay = $verClean
+      $parts = [System.Collections.Generic.List[string]]@($verClean.Split('.') | Where-Object { $_ -ne '' })
+      while ($parts.Count -gt 2 -and $parts[$parts.Count - 1] -eq '0') {
+        $parts.RemoveAt($parts.Count - 1)
+      }
+      if ($parts.Count -gt 0) {
+        $Script:AppVersionDisplay = ($parts -join '.')
       }
     }
   }
@@ -1244,6 +1339,16 @@ function Fit-ListViewColumns([System.Windows.Forms.ListView]$lv) {
 }
 
 function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv) {
+  # Enable DoubleBuffered via reflection to eliminate hover flicker and partial-paint text loss
+  try {
+    $dbProp = [System.Windows.Forms.ListView].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic')
+    if ($dbProp) { $dbProp.SetValue($lv, $true, $null) }
+  } catch { }
+  $lv.HotTracking = $false
+  $lv.HoverSelection = $false
+  $lv.ShowItemToolTips = $false
+  $lv.HideSelection = $false
+
   $lv.Add_SizeChanged({ Fit-ListViewColumns $this })
 
   $lv.Add_DrawColumnHeader({
@@ -1262,31 +1367,40 @@ function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv) {
     [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $sender.Font, $rect, $pal.Muted, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
   })
 
+  # IMPORTANT: Do NOT fill background inside DrawItem; Windows fires DrawItem alone on hover in Details mode,
+  # which otherwise erases subitem text. Paint each cell atomically inside DrawSubItem instead.
   $lv.Add_DrawItem({
     param($sender, $e)
-    $pal = $Script:Palette
-    $rowBg = if ($e.Item.Selected) { $pal.SelectionBg } else { $pal.Surface }
-    $rBrush = New-Object System.Drawing.SolidBrush($rowBg)
-    $e.Graphics.FillRectangle($rBrush, $e.Bounds)
-    $rBrush.Dispose()
-
-    $bPen = New-Object System.Drawing.Pen($pal.Border)
-    $e.Graphics.DrawLine($bPen, $e.Bounds.Left, $e.Bounds.Bottom - 1, $e.Bounds.Right, $e.Bounds.Bottom - 1)
-    $bPen.Dispose()
+    $e.DrawDefault = $false
   })
 
   $lv.Add_DrawSubItem({
     param($sender, $e)
     $pal = $Script:Palette
-    $textColor = if ($e.Item.Selected) {
+    $isSel = ($null -ne $e.Item -and $e.Item.Selected)
+    $rowBg = if ($isSel) { $pal.SelectionBg } else { $pal.Surface }
+
+    $colW = if ($e.ColumnIndex -lt $sender.Columns.Count) { $sender.Columns[$e.ColumnIndex].Width } else { $e.Bounds.Width }
+    $bgW = if ($e.ColumnIndex -eq ($sender.Columns.Count - 1)) { [Math]::Max($colW, $sender.ClientSize.Width - $e.Bounds.X) } else { $colW }
+    $cellRect = New-Object System.Drawing.Rectangle($e.Bounds.X, $e.Bounds.Y, [Math]::Max(1, $bgW), $e.Bounds.Height)
+
+    $rBrush = New-Object System.Drawing.SolidBrush($rowBg)
+    $e.Graphics.FillRectangle($rBrush, $cellRect)
+    $rBrush.Dispose()
+
+    $bPen = New-Object System.Drawing.Pen($pal.Border)
+    $e.Graphics.DrawLine($bPen, $cellRect.Left, $cellRect.Bottom - 1, $cellRect.Right, $cellRect.Bottom - 1)
+    $bPen.Dispose()
+
+    $textColor = if ($isSel) {
       $pal.Fg
     } elseif ($e.ColumnIndex -eq 0 -or $e.ColumnIndex -eq ($sender.Columns.Count - 1)) {
       if ($e.Item.ForeColor -ne [System.Drawing.Color]::Empty -and $e.Item.ForeColor -ne $sender.ForeColor) { $e.Item.ForeColor } else { $pal.Fg }
     } else {
       $pal.Fg
     }
-    $rect = New-Object System.Drawing.Rectangle($e.Bounds.X + 8, $e.Bounds.Y, [Math]::Max(1, $e.Bounds.Width - 12), $e.Bounds.Height)
-    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.SubItem.Text, $sender.Font, $rect, $textColor, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
+    $textRect = New-Object System.Drawing.Rectangle($e.Bounds.X + 8, $e.Bounds.Y, [Math]::Max(1, $colW - 12), $e.Bounds.Height)
+    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.SubItem.Text, $sender.Font, $textRect, $textColor, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
   })
 }
 
@@ -1424,43 +1538,94 @@ $BtnTabLog.Add_Click({      $Script:ActiveTabKey = 'log';      Update-TabStyles 
 $BtnTabBin.Add_Click({      $Script:ActiveTabKey = 'bin';      Update-TabStyles })
 $BtnTabSchedule.Add_Click({ $Script:ActiveTabKey = 'schedule'; Update-TabStyles })
 
-function Refresh-AllViews {
+function Refresh-AllViews([bool]$ShowScanBar = $true) {
+  if ($Script:IsBusy) { return }
   $lang = Resolve-LangCode $Settings.Language
   $t = $Translations[$lang]
   $root = $TxtRoot.Text.Trim()
 
-  $scanned = Scan-CadWorkspace $root $ChkRecursive.Checked ([int]$NumKeep.Value) $ChkAux.Checked
-  $ListScan.BeginUpdate()
-  $ListScan.Items.Clear()
-  [long]$reclaimBytes = 0
-  $obsCount = 0
-
-  foreach ($item in $scanned) {
-    $li = New-Object System.Windows.Forms.ListViewItem($item.Name)
-    [void]$li.SubItems.Add($item.RelFolder)
-    [void]$li.SubItems.Add($(if ($item.Version -gt 0) { ".$($item.Version)" } else { '-' }))
-    [void]$li.SubItems.Add((Format-ByteSize $item.SizeBytes))
-    $stText = if ($item.Status -eq 'obsolete') { $t.StatusObsolete } else { $t.StatusKeep }
-    [void]$li.SubItems.Add($stText)
-    if ($item.Status -eq 'obsolete') {
-      $li.ForeColor = if ($Script:Palette.Dark) { [System.Drawing.Color]::FromArgb(251, 191, 36) } else { [System.Drawing.Color]::FromArgb(217, 119, 6) }
-      $obsCount++
-      $reclaimBytes += $item.SizeBytes
-    } else {
-      $li.ForeColor = if ($Script:Palette.Dark) { [System.Drawing.Color]::FromArgb(52, 211, 153) } else { [System.Drawing.Color]::FromArgb(5, 150, 105) }
-    }
-    [void]$ListScan.Items.Add($li)
+  if (-not $root -or -not (Test-Path $root)) {
+    $ListScan.BeginUpdate(); $ListScan.Items.Clear(); $ListScan.EndUpdate()
+    $ListLog.BeginUpdate();  $ListLog.Items.Clear();  $ListLog.EndUpdate()
+    $ListBin.BeginUpdate();  $ListBin.Items.Clear();  $ListBin.EndUpdate()
+    $LblSummary.Text = $t.SummaryFmt -f 0, 0, '0 B', 0
+    return
   }
-  $ListScan.EndUpdate()
 
-  # Load History & Bin from _PurgeBin\purge_history.csv
-  $ListLog.BeginUpdate()
-  $ListBin.BeginUpdate()
-  $ListLog.Items.Clear()
-  $ListBin.Items.Clear()
-  $binCount = 0
+  $Script:IsBusy = $true
+  $BtnRunPurge.Enabled = $false
+  $BtnScan.Enabled = $false
+  $BtnBrowse.Enabled = $false
+  $ChkRecursive.Enabled = $false
+  $ChkAux.Enabled = $false
+  $NumKeep.Enabled = $false
 
-  if ($root) {
+  if ($ShowScanBar) {
+    $ProgressPanel.Visible = $true
+    $ProgressBar.Value = 0
+    $LblProgress.Text = $t.ProgScanStart
+    [System.Windows.Forms.Application]::DoEvents()
+  }
+
+  try {
+    $scanProgress = if ($ShowScanBar) {
+      {
+        param([int]$pct, [string]$stage, [int]$filesCount, [string]$relDir)
+        $tr = $Translations[(Resolve-LangCode $Settings.Language)]
+        $ProgressBar.Value = [Math]::Min(100, [Math]::Max(0, $pct))
+        $LblProgress.Text = switch ($stage) {
+          'scan_start' { $tr.ProgScanStart }
+          'scan_dir'   { $tr.ProgScanDirFmt -f $filesCount, $relDir }
+          'scan_eval'  { $tr.ProgScanEvalFmt -f $filesCount }
+          default      { $tr.ProgScanning }
+        }
+        [System.Windows.Forms.Application]::DoEvents()
+      }
+    } else { $null }
+
+    $scanned = Scan-CadWorkspace $root $ChkRecursive.Checked ([int]$NumKeep.Value) $ChkAux.Checked $scanProgress
+
+    if ($ShowScanBar) {
+      $ProgressBar.Value = 96
+      $LblProgress.Text = $t.ProgScanPopFmt -f $scanned.Count
+      [System.Windows.Forms.Application]::DoEvents()
+    }
+
+    $scanItems = New-Object System.Collections.Generic.List[System.Windows.Forms.ListViewItem]
+    [long]$reclaimBytes = 0
+    $obsCount = 0
+    $colorObs = if ($Script:Palette.Dark) { [System.Drawing.Color]::FromArgb(251, 191, 36) } else { [System.Drawing.Color]::FromArgb(217, 119, 6) }
+    $colorKeep = if ($Script:Palette.Dark) { [System.Drawing.Color]::FromArgb(52, 211, 153) } else { [System.Drawing.Color]::FromArgb(5, 150, 105) }
+
+    foreach ($item in $scanned) {
+      $li = New-Object System.Windows.Forms.ListViewItem($item.Name)
+      [void]$li.SubItems.Add($item.RelFolder)
+      [void]$li.SubItems.Add($(if ($item.Version -gt 0) { ".$($item.Version)" } else { '-' }))
+      [void]$li.SubItems.Add((Format-ByteSize $item.SizeBytes))
+      $stText = if ($item.Status -eq 'obsolete') { $t.StatusObsolete } else { $t.StatusKeep }
+      [void]$li.SubItems.Add($stText)
+      if ($item.Status -eq 'obsolete') {
+        $li.ForeColor = $colorObs
+        $obsCount++
+        $reclaimBytes += $item.SizeBytes
+      } else {
+        $li.ForeColor = $colorKeep
+      }
+      $scanItems.Add($li)
+    }
+
+    $ListScan.BeginUpdate()
+    $ListScan.Items.Clear()
+    if ($scanItems.Count -gt 0) {
+      $ListScan.Items.AddRange($scanItems.ToArray())
+    }
+    $ListScan.EndUpdate()
+
+    # Load History & Bin from _PurgeBin\purge_history.csv
+    $logItems = New-Object System.Collections.Generic.List[System.Windows.Forms.ListViewItem]
+    $binItems = New-Object System.Collections.Generic.List[System.Windows.Forms.ListViewItem]
+    $binCount = 0
+
     $csvPath = Join-Path (Join-Path $root '_PurgeBin') 'purge_history.csv'
     if (Test-Path $csvPath) {
       $rows = @(Import-Csv -Path $csvPath -Encoding UTF8)
@@ -1483,7 +1648,7 @@ function Refresh-AllViews {
         [void]$logItem.SubItems.Add($szStr)
         [void]$logItem.SubItems.Add($dtStr)
         [void]$logItem.SubItems.Add($statusLabel)
-        [void]$ListLog.Items.Add($logItem)
+        $logItems.Add($logItem)
 
         if ($row.Status -eq 'in_bin') {
           $binCount++
@@ -1498,15 +1663,35 @@ function Refresh-AllViews {
           [void]$binItem.SubItems.Add($szStr)
           [void]$binItem.SubItems.Add($dtStr)
           [void]$binItem.SubItems.Add("$daysLeft d")
-          [void]$ListBin.Items.Add($binItem)
+          $binItems.Add($binItem)
         }
       }
     }
-  }
-  $ListLog.EndUpdate()
-  $ListBin.EndUpdate()
 
-  $LblSummary.Text = $t.SummaryFmt -f $scanned.Count, $obsCount, (Format-ByteSize $reclaimBytes), $binCount
+    $ListLog.BeginUpdate()
+    $ListLog.Items.Clear()
+    if ($logItems.Count -gt 0) { $ListLog.Items.AddRange($logItems.ToArray()) }
+    $ListLog.EndUpdate()
+
+    $ListBin.BeginUpdate()
+    $ListBin.Items.Clear()
+    if ($binItems.Count -gt 0) { $ListBin.Items.AddRange($binItems.ToArray()) }
+    $ListBin.EndUpdate()
+
+    $LblSummary.Text = $t.SummaryFmt -f $scanned.Count, $obsCount, (Format-ByteSize $reclaimBytes), $binCount
+    if ($ShowScanBar) {
+      $ProgressBar.Value = 100
+      $LblProgress.Text = $t.ProgScanDoneFmt -f $scanned.Count, $obsCount
+    }
+  } finally {
+    $Script:IsBusy = $false
+    $BtnRunPurge.Enabled = $true
+    $BtnScan.Enabled = $true
+    $BtnBrowse.Enabled = $true
+    $ChkRecursive.Enabled = $true
+    $ChkAux.Enabled = $true
+    $NumKeep.Enabled = $true
+  }
 }
 
 function Apply-Localization {
@@ -1587,7 +1772,11 @@ function Apply-Localization {
   Fit-ListViewColumns $ListLog
   Fit-ListViewColumns $ListBin
 
-  Refresh-AllViews
+  if ($Form.Visible) {
+    Refresh-AllViews $true
+  } else {
+    $LblSummary.Text = $t.SummaryFmt -f 0, 0, '0 B', 0
+  }
 }
 
 function Restore-Rows([System.Collections.IList]$selectedItems) {
@@ -1672,6 +1861,7 @@ $CmbFreq.Add_SelectedIndexChanged({
 })
 
 $BtnRunPurge.Add_Click({
+  if ($Script:IsBusy) { return }
   Save-CurrentUiSettings
   $lang = Resolve-LangCode $Settings.Language
   $t = $Translations[$lang]
@@ -1681,12 +1871,16 @@ $BtnRunPurge.Add_Click({
     return
   }
 
+  $Script:IsBusy = $true
   $ProgressPanel.Visible = $true
   $ProgressBar.Value = 0
   $LblProgress.Text = $t.ProgScanning
   $BtnRunPurge.Enabled = $false
   $BtnScan.Enabled = $false
   $BtnBrowse.Enabled = $false
+  $ChkRecursive.Enabled = $false
+  $ChkAux.Enabled = $false
+  $NumKeep.Enabled = $false
   [System.Windows.Forms.Application]::DoEvents()
 
   $progressHandler = {
@@ -1694,19 +1888,25 @@ $BtnRunPurge.Add_Click({
     $tr = $Translations[(Resolve-LangCode $Settings.Language)]
     $ProgressBar.Value = [Math]::Min(100, [Math]::Max(0, $pct))
     $LblProgress.Text = switch ($stage) {
-      'clean'  { $tr.ProgCleaningBin }
-      'scan'   { $tr.ProgScanning }
-      'move'   { $tr.ProgMovingFmt -f $idx, $tot, $fname }
-      'delete' { $tr.ProgDeletingFmt -f $idx, $tot, $fname }
-      'log'    { $tr.ProgWritingLog }
-      default  { $LblProgress.Text }
+      'clean'      { $tr.ProgCleaningBin }
+      'scan'       { $tr.ProgScanning }
+      'scan_start' { $tr.ProgScanStart }
+      'scan_dir'   { $tr.ProgScanDirFmt -f $idx, $fname }
+      'scan_eval'  { $tr.ProgScanEvalFmt -f $idx }
+      'move'       { $tr.ProgMovingFmt -f $idx, $tot, $fname }
+      'delete'     { $tr.ProgDeletingFmt -f $idx, $tot, $fname }
+      'log'        { $tr.ProgWritingLog }
+      default      { $LblProgress.Text }
     }
     [System.Windows.Forms.Application]::DoEvents()
   }
 
   try {
     $res = Invoke-CadPurgeRun $root $ChkRecursive.Checked ([int]$NumKeep.Value) ([int]$NumRetention.Value) $ChkAux.Checked $progressHandler
-    Refresh-AllViews
+    $Script:IsBusy = $false
+    if ($res.Count -gt 0) {
+      Refresh-AllViews $true
+    }
 
     if ($res.Count -eq 0) {
       $ProgressBar.Value = 100
@@ -1722,9 +1922,13 @@ $BtnRunPurge.Add_Click({
     if ($ChkNotify.Checked) { Show-WindowsBalloon $t.AppTitle $msg }
     [System.Windows.Forms.MessageBox]::Show($msg, $t.AppTitle) | Out-Null
   } finally {
+    $Script:IsBusy = $false
     $BtnRunPurge.Enabled = $true
     $BtnScan.Enabled = $true
     $BtnBrowse.Enabled = $true
+    $ChkRecursive.Enabled = $true
+    $ChkAux.Enabled = $true
+    $NumKeep.Enabled = $true
   }
 })
 
@@ -1840,5 +2044,14 @@ $BtnRemoveTask.Add_Click({
 
 Apply-UiTheme
 Apply-Localization
+
+$Script:InitialScanDone = $false
+$Form.Add_Shown({
+  if (-not $Script:InitialScanDone) {
+    $Script:InitialScanDone = $true
+    $Form.Refresh()
+    Refresh-AllViews $true
+  }
+})
 
 [void]$Form.ShowDialog()

@@ -2,7 +2,10 @@
 ; Compiles dist-win\CADPurgeManager-Setup-v<version>.exe
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0"
+#endif
+#ifndef MyAppVersionFour
+  #define MyAppVersionFour "1.0.0.0"
 #endif
 
 #define MyAppName "CAD Purge Manager"
@@ -15,7 +18,7 @@ AppId={{8F4B9B3E-4A21-4B6D-9B78-61A2C50E9D12}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} v{#MyAppVersion}
-VersionInfoVersion={#MyAppVersion}.0
+VersionInfoVersion={#MyAppVersionFour}
 VersionInfoProductVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}

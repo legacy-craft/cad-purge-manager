@@ -6,7 +6,7 @@ This guide explains how to install and use **CAD Purge Manager** on Windows.
 
 ## 1. Installing CAD Purge Manager on Windows
 
-1. Download **`CADPurgeManager-Setup-v<version>.exe`** (for example `CADPurgeManager-Setup-v1.0.0.exe`) from **GitHub Releases**.
+1. Download **`CADPurgeManager-Setup-v<version>.exe`** (for example `CADPurgeManager-Setup-v1.0.exe`) from **GitHub Releases**.
 2. Double-click the installer and follow the setup wizard.
 3. By default, it installs per-user (`%LocalAppData%\Programs\CAD Purge Manager`) without requiring administrator privileges, creates a Start Menu shortcut (and optional Desktop icon), and registers cleanly in Windows **Installed Apps** for easy removal.
 
@@ -21,7 +21,7 @@ This guide explains how to install and use **CAD Purge Manager** on Windows.
    - **Keep versions:** Keep the latest `1` or more versions of each model/drawing.
    - **Bin retention (days):** Set `1`–`365` days to stage obsolete files in `_PurgeBin`, or set **`0`** to delete obsolete versions immediately without keeping backups.
 3. Click **Scan Folder** to inspect the preview list (`Latest` vs `Obsolete`), then click **Run Purge**.
-4. A live progress bar at the bottom of the window tracks each phase—cleaning expired bin items, scanning, moving or permanently deleting each obsolete file, and updating the CSV log—before displaying the completion summary.
+4. A live progress bar at the bottom of the window tracks both folder scanning (folders visited and files found) and **Run Purge** execution (cleaning expired bin items, moving or permanently deleting each obsolete file, and updating the CSV log).
 
 ---
 
