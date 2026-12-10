@@ -686,7 +686,10 @@ function Test-SafeProjectRoot([string]$rootPath) {
   try {
     if (-not (Test-Path -LiteralPath $rootPath -PathType Container)) { return $false }
     $di = New-Object System.IO.DirectoryInfo($rootPath)
-    if (($di.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+    if (($di.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+      $gi = Get-Item -LiteralPath $di.FullName -Force -ErrorAction SilentlyContinue
+      if ($gi -and $gi.LinkType -in @('Junction', 'SymbolicLink')) { return $false }
+    }
     $full = $di.FullName.TrimEnd('\')
     $driveRoot = [System.IO.Path]::GetPathRoot($di.FullName).TrimEnd('\')
     if ($full.Equals($driveRoot, [StringComparison]::OrdinalIgnoreCase)) { return $false }
@@ -751,7 +754,10 @@ function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [
       try {
         foreach ($sub in $dir.EnumerateDirectories()) {
           if ($sub.Name.Equals('_PurgeBin', [StringComparison]::OrdinalIgnoreCase)) { continue }
-          if (($sub.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+          if (($sub.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+            $giSub = Get-Item -LiteralPath $sub.FullName -Force -ErrorAction SilentlyContinue
+            if ($giSub -and $giSub.LinkType -in @('Junction', 'SymbolicLink')) { continue }
+          }
           $queue.Enqueue($sub)
           $dirsDiscovered++
         }
@@ -766,7 +772,10 @@ function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [
 
     try {
       foreach ($f in $dir.EnumerateFiles()) {
-        if (($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+        if (($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+          $giFile = Get-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+          if ($giFile -and $giFile.LinkType -in @('Junction', 'SymbolicLink', 'HardLink')) { continue }
+        }
         $filesSeen++
         $isAux = Test-AuxiliaryVersionedFile $f.Name
         if ($isAux) {
