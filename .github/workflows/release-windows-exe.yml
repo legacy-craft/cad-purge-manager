@@ -15,8 +15,11 @@ jobs:
       - name: Resolve version number
         id: version
         shell: pwsh
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -match '^v?(\d+\.\d+(?:\.\d+)*)$') {
+          if ($env:REF_TYPE -eq "tag" -and $env:REF_NAME -match '^v?(\d+\.\d+(?:\.\d+)*)$') {
             $ver = $Matches[1]
           } else {
             $pkg = Get-Content -Path "./package.json" -Raw | ConvertFrom-Json
@@ -31,11 +34,16 @@ jobs:
 
       - name: Build application binary (intermediate)
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.APP_VERSION }}
         run: |
-          ./windows/Build-WindowsExe.ps1 -OutputExe "./dist-win/CADPurgeManager.exe" -AppVersion "${{ steps.version.outputs.APP_VERSION }}"
+          ./windows/Build-WindowsExe.ps1 -OutputExe "./dist-win/CADPurgeManager.exe" -AppVersion "$env:APP_VERSION"
 
       - name: Build versioned Windows Installer (Inno Setup)
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.version.outputs.APP_VERSION }}
+          APP_VERSION_FOUR: ${{ steps.version.outputs.APP_VERSION_FOUR }}
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
@@ -47,7 +55,7 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           }
-          & $iscc "/DMyAppVersion=${{ steps.version.outputs.APP_VERSION }}" "/DMyAppVersionFour=${{ steps.version.outputs.APP_VERSION_FOUR }}" ".\windows\CADPurgeManager.iss"
+          & $iscc "/DMyAppVersion=$env:APP_VERSION" "/DMyAppVersionFour=$env:APP_VERSION_FOUR" ".\windows\CADPurgeManager.iss"
 
       - name: Upload Windows Installer
         uses: actions/upload-artifact@v4

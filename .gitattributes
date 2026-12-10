@@ -1,0 +1,8 @@
+# Keep GitHub repository language stats focused on the Windows desktop app
+src/** linguist-vendored
+index.html linguist-vendored
+vite.config.ts linguist-vendored
+
+# Ensure PowerShell and Inno Setup files keep clean LF/CRLF handling
+*.ps1 text eol=crlf
+*.iss text eol=crlf

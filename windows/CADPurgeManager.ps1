@@ -181,6 +181,9 @@ $Translations = @{
     ProgDeletingFmt   = 'Deleting permanently ({0}/{1}): {2}'
     ProgWritingLog    = 'Updating purge_history.csv...'
     ProgDoneFmt       = 'Completed: {0} file(s) processed ({1} freed).'
+    ConfirmDirectPurge = 'Retention is set to 0 days. Obsolete files will be PERMANENTLY deleted immediately without backup. Continue?'
+    UnsafeFolder       = 'For safety reasons, drive roots and Windows system/profile folders cannot be purged. Please select a specific CAD project folder.'
+    InvalidTimeMsg     = 'Invalid time format. Please use 24-hour HH:mm (for example 02:00).'
   }
   'it' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -256,6 +259,9 @@ $Translations = @{
     ProgDeletingFmt   = 'Eliminazione definitiva ({0}/{1}): {2}'
     ProgWritingLog    = 'Aggiornamento purge_history.csv...'
     ProgDoneFmt       = 'Completato: {0} file elaborati ({1} liberati).'
+    ConfirmDirectPurge = 'La conservazione e impostata a 0 giorni. I file obsoleti verranno ELIMINATI DEFINITIVAMENTE subito senza cestino. Continuare?'
+    UnsafeFolder       = 'Per sicurezza non e possibile eseguire il purge su radici disco, cartelle di sistema Windows o cartella profilo. Seleziona una cartella di progetto.'
+    InvalidTimeMsg     = 'Formato orario non valido. Usa HH:mm a 24 ore (esempio 02:00).'
   }
   'de' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -331,6 +337,9 @@ $Translations = @{
     ProgDeletingFmt   = 'Endgultiges Loschen ({0}/{1}): {2}'
     ProgWritingLog    = 'Aktualisiere purge_history.csv...'
     ProgDoneFmt       = 'Abgeschlossen: {0} Datei(en) verarbeitet ({1} frei).'
+    ConfirmDirectPurge = 'Aufbewahrung ist auf 0 Tage eingestellt. Veraltete Dateien werden SOFORT endgultig geloscht. Fortfahren?'
+    UnsafeFolder       = 'Aus Sicherheitsgrunden konnen Laufwerksstamme und Windows-Systemordner nicht bereinigt werden. Bitte Projektordner wahlen.'
+    InvalidTimeMsg     = 'Ungultiges Zeitformat. Bitte HH:mm (24h, z. B. 02:00) verwenden.'
   }
   'fr' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -406,6 +415,9 @@ $Translations = @{
     ProgDeletingFmt   = 'Suppression definitive ({0}/{1}) : {2}'
     ProgWritingLog    = 'Mise a jour de purge_history.csv...'
     ProgDoneFmt       = 'Termine : {0} fichier(s) traite(s) ({1} liberes).'
+    ConfirmDirectPurge = 'La retention est reglee sur 0 jour. Les fichiers obsoletes seront SUPPRIMES DEFINITIVEMENT immediatement. Continuer ?'
+    UnsafeFolder       = 'Par securite, les racines de disque et dossiers systeme Windows ne peuvent pas etre purges. Veuillez choisir un dossier projet.'
+    InvalidTimeMsg     = 'Format d''heure invalide. Utilisez HH:mm sur 24h (ex. 02:00).'
   }
   'es' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -481,6 +493,9 @@ $Translations = @{
     ProgDeletingFmt   = 'Eliminando definitivamente ({0}/{1}): {2}'
     ProgWritingLog    = 'Actualizando purge_history.csv...'
     ProgDoneFmt       = 'Completado: {0} archivo(s) procesado(s) ({1} liberados).'
+    ConfirmDirectPurge = 'La retencion es de 0 dias. Los archivos obsoletos se ELIMINARAN PERMANENTEMENTE al instante. Desea continuar?'
+    UnsafeFolder       = 'Por seguridad no se pueden purgar unidades raiz ni carpetas de sistema Windows. Selecciona una carpeta de proyecto.'
+    InvalidTimeMsg     = 'Formato de hora no valido. Usa HH:mm de 24 horas (ej. 02:00).'
   }
   'sv' = @{
     AppTitle          = 'CAD Purge Manager'
@@ -556,6 +571,9 @@ $Translations = @{
     ProgDeletingFmt   = 'Raderar permanent ({0}/{1}): {2}'
     ProgWritingLog    = 'Uppdaterar purge_history.csv...'
     ProgDoneFmt       = 'Klart: {0} fil(er) bearbetade ({1} frigjort).'
+    ConfirmDirectPurge = 'Sparandet ar satt till 0 dagar. Foraldrade filer kommer att RADERAS PERMANENT direkt utan sakerhetskopia. Fortsatt?'
+    UnsafeFolder       = 'Av sakerhetsskal kan inte rotkataloger eller Windows-systemmappar rensas. Valj en specifik projektmapp.'
+    InvalidTimeMsg     = 'Ogiltigt tidsformat. Anvand 24-timmars HH:mm (t.ex. 02:00).'
   }
 }
 
@@ -652,9 +670,54 @@ function Test-AuxiliaryVersionedFile([string]$name) {
   )
 }
 
+function Test-PathUnderRoot([string]$candidatePath, [string]$allowedRoot) {
+  if ([string]::IsNullOrWhiteSpace($candidatePath) -or [string]::IsNullOrWhiteSpace($allowedRoot)) { return $false }
+  try {
+    $fullBase = [System.IO.Path]::GetFullPath($allowedRoot).TrimEnd('\') + '\'
+    $fullCand = [System.IO.Path]::GetFullPath($candidatePath)
+    return $fullCand.StartsWith($fullBase, [StringComparison]::OrdinalIgnoreCase)
+  } catch {
+    return $false
+  }
+}
+
+function Test-SafeProjectRoot([string]$rootPath) {
+  if ([string]::IsNullOrWhiteSpace($rootPath)) { return $false }
+  try {
+    if (-not (Test-Path -LiteralPath $rootPath -PathType Container)) { return $false }
+    $di = New-Object System.IO.DirectoryInfo($rootPath)
+    if (($di.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { return $false }
+    $full = $di.FullName.TrimEnd('\')
+    $driveRoot = [System.IO.Path]::GetPathRoot($di.FullName).TrimEnd('\')
+    if ($full.Equals($driveRoot, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+
+    $blockedExact = @(
+      $env:WINDIR,
+      $env:ProgramFiles,
+      ${env:ProgramFiles(x86)},
+      $env:USERPROFILE,
+      $env:APPDATA,
+      $env:LOCALAPPDATA,
+      $env:ProgramData
+    ) | Where-Object { $_ }
+    foreach ($blk in $blockedExact) {
+      $blkFull = [System.IO.Path]::GetFullPath($blk).TrimEnd('\')
+      if ($full.Equals($blkFull, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    }
+    if ($env:WINDIR) {
+      $winSlash = [System.IO.Path]::GetFullPath($env:WINDIR).TrimEnd('\') + '\'
+      if (($full + '\').StartsWith($winSlash, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    }
+    return $true
+  } catch {
+    return $false
+  }
+}
+
 function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [bool]$includeAux, [scriptblock]$OnScanProgress = $null) {
   $results = New-Object System.Collections.Generic.List[PSObject]
-  if (-not $root -or -not (Test-Path $root)) { return $results }
+  if (-not (Test-SafeProjectRoot $root)) { return $results }
+  $keepCount = [Math]::Max(1, $keepCount)
 
   $rootDirInfo = New-Object System.IO.DirectoryInfo($root)
   if (-not $rootDirInfo.Exists) { return $results }
@@ -688,6 +751,7 @@ function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [
       try {
         foreach ($sub in $dir.EnumerateDirectories()) {
           if ($sub.Name.Equals('_PurgeBin', [StringComparison]::OrdinalIgnoreCase)) { continue }
+          if (($sub.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
           $queue.Enqueue($sub)
           $dirsDiscovered++
         }
@@ -702,6 +766,7 @@ function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [
 
     try {
       foreach ($f in $dir.EnumerateFiles()) {
+        if (($f.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
         $filesSeen++
         $isAux = Test-AuxiliaryVersionedFile $f.Name
         if ($isAux) {
@@ -777,12 +842,13 @@ function Scan-CadWorkspace([string]$root, [bool]$isRecursive, [int]$keepCount, [
 }
 
 function Invoke-PurgeExpiredInBin([string]$root, [int]$retDays) {
+  if (-not (Test-SafeProjectRoot $root)) { return 0 }
   $binRoot = Join-Path $root '_PurgeBin'
   $csvPath = Join-Path $binRoot 'purge_history.csv'
   $removed = 0
-  if ($retDays -le 0 -or -not (Test-Path $csvPath)) { return 0 }
+  if ($retDays -le 0 -or -not (Test-Path -LiteralPath $csvPath)) { return 0 }
 
-  $rows = @(Import-Csv -Path $csvPath -Encoding UTF8)
+  $rows = @(Import-Csv -LiteralPath $csvPath -Encoding UTF8)
   $now = Get-Date
   $changed = $false
 
@@ -790,8 +856,8 @@ function Invoke-PurgeExpiredInBin([string]$root, [int]$retDays) {
     if ($row.Status -eq 'in_bin') {
       $exp = [datetime]::MinValue
       if ([datetime]::TryParse($row.ExpiresAt, [ref]$exp) -and $exp -le $now) {
-        if ($row.BinPath -and (Test-Path $row.BinPath)) {
-          Remove-Item -Path $row.BinPath -Force -ErrorAction SilentlyContinue
+        if ($row.BinPath -and (Test-PathUnderRoot $row.BinPath $binRoot) -and (Test-Path -LiteralPath $row.BinPath)) {
+          Remove-Item -LiteralPath $row.BinPath -Force -ErrorAction SilentlyContinue
         }
         $row.Status = 'purged_permanently'
         $removed++
@@ -801,15 +867,19 @@ function Invoke-PurgeExpiredInBin([string]$root, [int]$retDays) {
   }
 
   if ($changed) {
-    $rows | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+    $rows | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8
   }
   return $removed
 }
 
 function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, [int]$retDays, [bool]$includeAux, [scriptblock]$OnProgress = $null) {
+  if (-not (Test-SafeProjectRoot $root)) {
+    return [PSCustomObject]@{ Count = 0; Bytes = [long]0; Direct = ($retDays -le 0) }
+  }
+  $keepCount = [Math]::Max(1, $keepCount)
   $binRoot = Join-Path $root '_PurgeBin'
   $csvPath = Join-Path $binRoot 'purge_history.csv'
-  if (-not (Test-Path $binRoot)) {
+  if (-not (Test-Path -LiteralPath $binRoot)) {
     New-Item -ItemType Directory -Path $binRoot -Force | Out-Null
   }
 
@@ -849,18 +919,20 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
     if ($OnProgress) { & $OnProgress $pct $stage $idx $total $f.Name }
 
     try {
+      if (-not (Test-PathUnderRoot $f.FullName $root)) { continue }
       if ($retDays -le 0) {
-        Remove-Item -Path $f.FullName -Force
+        Remove-Item -LiteralPath $f.FullName -Force
         $binPath = ''
         $status = 'purged_permanently'
       } else {
         $rel = if ($item.RelFolder -eq '.') { '' } else { $item.RelFolder }
         $destDir = if ($rel) { Join-Path (Join-Path $binRoot $runId) $rel } else { Join-Path $binRoot $runId }
-        if (-not (Test-Path $destDir)) {
+        if (-not (Test-Path -LiteralPath $destDir)) {
           New-Item -ItemType Directory -Path $destDir -Force | Out-Null
         }
         $binPath = Join-Path $destDir $f.Name
-        Move-Item -Path $f.FullName -Destination $binPath -Force
+        if (-not (Test-PathUnderRoot $binPath $binRoot)) { continue }
+        Move-Item -LiteralPath $f.FullName -Destination $binPath -Force
         $status = 'in_bin'
       }
 
@@ -884,12 +956,12 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
 
   if ($newRows.Count -gt 0) {
     if ($OnProgress) { & $OnProgress 94 'log' $total $total '' }
-    if (Test-Path $csvPath) {
-      $existing = @(Import-Csv -Path $csvPath -Encoding UTF8)
+    if (Test-Path -LiteralPath $csvPath) {
+      $existing = @(Import-Csv -LiteralPath $csvPath -Encoding UTF8)
       $combined = @($newRows) + $existing
-      $combined | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+      $combined | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8
     } else {
-      $newRows | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+      $newRows | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8
     }
   }
 
@@ -903,11 +975,11 @@ function Invoke-CadPurgeRun([string]$root, [bool]$isRecursive, [int]$keepCount, 
 if ($Silent) {
   $targetRoot = if ($RootPath) { $RootPath } else { $Settings.RootFolder }
   $useRec = if ($PSBoundParameters.ContainsKey('Recursive')) { [bool]$Recursive } else { [bool]$Settings.Recursive }
-  $useKeep = if ($KeepVersions -gt 0) { $KeepVersions } else { [int]$Settings.KeepVersions }
+  $useKeep = [Math]::Max(1, $(if ($KeepVersions -gt 0) { $KeepVersions } else { [int]$Settings.KeepVersions }))
   $useRet = if ($RetentionDays -ge 0) { $RetentionDays } else { [int]$Settings.RetentionDays }
   $useAux = if ($PSBoundParameters.ContainsKey('IncludeAuxiliary')) { [bool]$IncludeAuxiliary } else { [bool]$Settings.IncludeAuxiliary }
 
-  if ($targetRoot -and (Test-Path $targetRoot)) {
+  if (Test-SafeProjectRoot $targetRoot) {
     $res = Invoke-CadPurgeRun $targetRoot $useRec $useKeep $useRet $useAux
     if ($Settings.NotifyOnComplete) {
       $lang = Resolve-LangCode $Settings.Language
@@ -1544,7 +1616,7 @@ function Refresh-AllViews([bool]$ShowScanBar = $true) {
   $t = $Translations[$lang]
   $root = $TxtRoot.Text.Trim()
 
-  if (-not $root -or -not (Test-Path $root)) {
+  if (-not (Test-SafeProjectRoot $root)) {
     $ListScan.BeginUpdate(); $ListScan.Items.Clear(); $ListScan.EndUpdate()
     $ListLog.BeginUpdate();  $ListLog.Items.Clear();  $ListLog.EndUpdate()
     $ListBin.BeginUpdate();  $ListBin.Items.Clear();  $ListBin.EndUpdate()
@@ -1627,8 +1699,8 @@ function Refresh-AllViews([bool]$ShowScanBar = $true) {
     $binCount = 0
 
     $csvPath = Join-Path (Join-Path $root '_PurgeBin') 'purge_history.csv'
-    if (Test-Path $csvPath) {
-      $rows = @(Import-Csv -Path $csvPath -Encoding UTF8)
+    if (Test-Path -LiteralPath $csvPath) {
+      $rows = @(Import-Csv -LiteralPath $csvPath -Encoding UTF8)
       foreach ($row in $rows) {
         $dtStr = $row.Timestamp
         $parsedDt = [datetime]::MinValue
@@ -1783,8 +1855,10 @@ function Restore-Rows([System.Collections.IList]$selectedItems) {
   $lang = Resolve-LangCode $Settings.Language
   $t = $Translations[$lang]
   $root = $TxtRoot.Text.Trim()
-  $csvPath = Join-Path (Join-Path $root '_PurgeBin') 'purge_history.csv'
-  if (-not (Test-Path $csvPath) -or $selectedItems.Count -eq 0) { return }
+  if (-not (Test-SafeProjectRoot $root)) { return }
+  $binRoot = Join-Path $root '_PurgeBin'
+  $csvPath = Join-Path $binRoot 'purge_history.csv'
+  if (-not (Test-Path -LiteralPath $csvPath) -or $selectedItems.Count -eq 0) { return }
 
   $ids = @()
   foreach ($li in $selectedItems) {
@@ -1792,20 +1866,24 @@ function Restore-Rows([System.Collections.IList]$selectedItems) {
   }
   if ($ids.Count -eq 0) { return }
 
-  $rows = @(Import-Csv -Path $csvPath -Encoding UTF8)
+  $rows = @(Import-Csv -LiteralPath $csvPath -Encoding UTF8)
   $restoredCount = 0
   foreach ($row in $rows) {
     if ($ids -contains $row.Id -and $row.Status -eq 'in_bin') {
-      if ($row.BinPath -and (Test-Path $row.BinPath)) {
-        $destDir = Split-Path -Parent $row.OriginalPath
-        if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
-        Move-Item -Path $row.BinPath -Destination $row.OriginalPath -Force
+      $binValid  = (Test-PathUnderRoot $row.BinPath $binRoot)
+      $origValid = (Test-PathUnderRoot $row.OriginalPath $root) -and -not (Test-PathUnderRoot $row.OriginalPath $binRoot)
+      if ($binValid -and $origValid -and (Test-Path -LiteralPath $row.BinPath)) {
+        if (-not (Test-Path -LiteralPath $row.OriginalPath)) {
+          $destDir = Split-Path -Parent $row.OriginalPath
+          if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+          Move-Item -LiteralPath $row.BinPath -Destination $row.OriginalPath
+          $row.Status = 'restored'
+          $restoredCount++
+        }
       }
-      $row.Status = 'restored'
-      $restoredCount++
     }
   }
-  $rows | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+  $rows | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8
   Refresh-AllViews
   [System.Windows.Forms.MessageBox]::Show(($t.RestoredMsg -f $restoredCount), $t.AppTitle) | Out-Null
 }
@@ -1815,8 +1893,14 @@ function Restore-Rows([System.Collections.IList]$selectedItems) {
 # ---------------------------------------------------------------------------
 $BtnBrowse.Add_Click({
   $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-  if ($TxtRoot.Text -and (Test-Path $TxtRoot.Text)) { $dlg.SelectedPath = $TxtRoot.Text }
+  if ($TxtRoot.Text -and (Test-Path -LiteralPath $TxtRoot.Text)) { $dlg.SelectedPath = $TxtRoot.Text }
   if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+    $lang = Resolve-LangCode $Settings.Language
+    $t = $Translations[$lang]
+    if (-not (Test-SafeProjectRoot $dlg.SelectedPath)) {
+      [System.Windows.Forms.MessageBox]::Show($t.UnsafeFolder, $t.AppTitle, 'OK', 'Warning') | Out-Null
+      return
+    }
     $TxtRoot.Text = $dlg.SelectedPath
     Save-CurrentUiSettings
     Refresh-AllViews
@@ -1866,9 +1950,17 @@ $BtnRunPurge.Add_Click({
   $lang = Resolve-LangCode $Settings.Language
   $t = $Translations[$lang]
   $root = $TxtRoot.Text.Trim()
-  if (-not $root -or -not (Test-Path $root)) {
+  if (-not $root -or -not (Test-Path -LiteralPath $root)) {
     [System.Windows.Forms.MessageBox]::Show($t.InvalidFolder, $t.AppTitle, 'OK', 'Warning') | Out-Null
     return
+  }
+  if (-not (Test-SafeProjectRoot $root)) {
+    [System.Windows.Forms.MessageBox]::Show($t.UnsafeFolder, $t.AppTitle, 'OK', 'Warning') | Out-Null
+    return
+  }
+  if ([int]$NumRetention.Value -le 0) {
+    $ansDirect = [System.Windows.Forms.MessageBox]::Show($t.ConfirmDirectPurge, $t.ConfirmTitle, 'YesNo', 'Warning')
+    if ($ansDirect -ne [System.Windows.Forms.DialogResult]::Yes) { return }
   }
 
   $Script:IsBusy = $true
@@ -1937,23 +2029,31 @@ $BtnBinRestore.Add_Click({ Restore-Rows $ListBin.SelectedItems })
 
 $BtnOpenCsv.Add_Click({
   $root = $TxtRoot.Text.Trim()
-  $csvPath = Join-Path (Join-Path $root '_PurgeBin') 'purge_history.csv'
-  if (Test-Path $csvPath) { Start-Process $csvPath }
+  if (-not (Test-SafeProjectRoot $root)) { return }
+  $binRoot = Join-Path $root '_PurgeBin'
+  $csvPath = Join-Path $binRoot 'purge_history.csv'
+  if ((Test-PathUnderRoot $csvPath $binRoot) -and (Test-Path -LiteralPath $csvPath -PathType Leaf)) {
+    Start-Process -FilePath $csvPath
+  }
 })
 
 $BtnBinDelPerm.Add_Click({
   $root = $TxtRoot.Text.Trim()
-  $csvPath = Join-Path (Join-Path $root '_PurgeBin') 'purge_history.csv'
-  if (-not (Test-Path $csvPath) -or $ListBin.SelectedItems.Count -eq 0) { return }
+  if (-not (Test-SafeProjectRoot $root)) { return }
+  $binRoot = Join-Path $root '_PurgeBin'
+  $csvPath = Join-Path $binRoot 'purge_history.csv'
+  if (-not (Test-Path -LiteralPath $csvPath) -or $ListBin.SelectedItems.Count -eq 0) { return }
   $ids = @($ListBin.SelectedItems | ForEach-Object { $_.Tag.Id })
-  $rows = @(Import-Csv -Path $csvPath -Encoding UTF8)
+  $rows = @(Import-Csv -LiteralPath $csvPath -Encoding UTF8)
   foreach ($row in $rows) {
     if ($ids -contains $row.Id -and $row.Status -eq 'in_bin') {
-      if ($row.BinPath -and (Test-Path $row.BinPath)) { Remove-Item -Path $row.BinPath -Force -ErrorAction SilentlyContinue }
+      if ($row.BinPath -and (Test-PathUnderRoot $row.BinPath $binRoot) -and (Test-Path -LiteralPath $row.BinPath)) {
+        Remove-Item -LiteralPath $row.BinPath -Force -ErrorAction SilentlyContinue
+      }
       $row.Status = 'purged_permanently'
     }
   }
-  $rows | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+  $rows | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8
   Refresh-AllViews
 })
 
@@ -1970,19 +2070,20 @@ $BtnBinEmpty.Add_Click({
   $lang = Resolve-LangCode $Settings.Language
   $t = $Translations[$lang]
   $root = $TxtRoot.Text.Trim()
+  if (-not (Test-SafeProjectRoot $root)) { return }
   $binRoot = Join-Path $root '_PurgeBin'
-  if (-not $root -or -not (Test-Path $binRoot)) { return }
+  if (-not (Test-Path -LiteralPath $binRoot)) { return }
   $ans = [System.Windows.Forms.MessageBox]::Show($t.ConfirmEmpty, $t.ConfirmTitle, 'YesNo', 'Warning')
   if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
   $csvPath = Join-Path $binRoot 'purge_history.csv'
-  Get-ChildItem -Path $binRoot -Force | Where-Object { $_.Name -ne 'purge_history.csv' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-  if (Test-Path $csvPath) {
-    $rows = @(Import-Csv -Path $csvPath -Encoding UTF8)
+  Get-ChildItem -LiteralPath $binRoot -Force | Where-Object { $_.Name -ne 'purge_history.csv' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path -LiteralPath $csvPath) {
+    $rows = @(Import-Csv -LiteralPath $csvPath -Encoding UTF8)
     foreach ($row in $rows) {
       if ($row.Status -eq 'in_bin') { $row.Status = 'purged_permanently' }
     }
-    $rows | Export-Csv -Path $csvPath -NoTypeInformation -Encoding UTF8
+    $rows | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding UTF8
   }
   Refresh-AllViews
   [System.Windows.Forms.MessageBox]::Show($t.BinEmptiedMsg, $t.AppTitle) | Out-Null
@@ -2008,14 +2109,26 @@ $BtnInstallTask.Add_Click({
   Save-CurrentUiSettings
   $lang = Resolve-LangCode $Settings.Language
   $t = $Translations[$lang]
-  $root = $TxtRoot.Text.Trim()
-  if (-not $root -or -not (Test-Path $root)) {
+  $root = $TxtRoot.Text.Trim().TrimEnd('\')
+  if (-not $root -or -not (Test-Path -LiteralPath $root)) {
     [System.Windows.Forms.MessageBox]::Show($t.InvalidFolder, $t.AppTitle, 'OK', 'Warning') | Out-Null
     return
   }
+  if (-not (Test-SafeProjectRoot $root) -or $root.Contains('"')) {
+    [System.Windows.Forms.MessageBox]::Show($t.UnsafeFolder, $t.AppTitle, 'OK', 'Warning') | Out-Null
+    return
+  }
+  $timeVal = $TxtTime.Text.Trim()
+  if ($timeVal -notmatch '^([01]\d|2[0-3]):[0-5]\d$') {
+    [System.Windows.Forms.MessageBox]::Show($t.InvalidTimeMsg, $t.AppTitle, 'OK', 'Warning') | Out-Null
+    return
+  }
+  $wd = if ($CmbWeekday.SelectedItem) { $CmbWeekday.SelectedItem.ToString() } else { 'MON' }
+  if ($wd -notin @('MON','TUE','WED','THU','FRI','SAT','SUN')) { $wd = 'MON' }
 
   $exePath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
-  $argsList = "-Silent -RootPath `"$root`" -KeepVersions $([int]$NumKeep.Value) -RetentionDays $([int]$NumRetention.Value)"
+  $keepSafe = [Math]::Max(1, [int]$NumKeep.Value)
+  $argsList = "-Silent -RootPath `"$root`" -KeepVersions $keepSafe -RetentionDays $([int]$NumRetention.Value)"
   if ($ChkRecursive.Checked) { $argsList += ' -Recursive' }
   if ($ChkAux.Checked) { $argsList += ' -IncludeAuxiliary' }
 
@@ -2028,8 +2141,8 @@ $BtnInstallTask.Add_Click({
 
   $freqFlag = switch ($Settings.ScheduleFreq) { 'hourly' { 'HOURLY' } 'weekly' { 'WEEKLY' } default { 'DAILY' } }
   $schArgs = @('/Create', '/TN', 'CADPurgeManager_AutoPurge', '/TR', $tr, '/SC', $freqFlag, '/F')
-  if ($freqFlag -ne 'HOURLY') { $schArgs += @('/ST', $TxtTime.Text.Trim()) }
-  if ($freqFlag -eq 'WEEKLY') { $schArgs += @('/D', $CmbWeekday.SelectedItem.ToString()) }
+  if ($freqFlag -ne 'HOURLY') { $schArgs += @('/ST', $timeVal) }
+  if ($freqFlag -eq 'WEEKLY') { $schArgs += @('/D', $wd) }
 
   & schtasks.exe @schArgs | Out-Null
   [System.Windows.Forms.MessageBox]::Show($t.TaskCreatedMsg, $t.AppTitle) | Out-Null
