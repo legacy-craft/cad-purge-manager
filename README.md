@@ -4,7 +4,7 @@ A classic installable Windows desktop application (`CADPurgeManager-Setup-v<vers
 
 > **Trademark & Copyright Disclaimer:** **CAD Purge Manager** is an independent open-source utility compatible with **PTC® Creo® Parametric** file-versioning conventions. It is **not affiliated with, endorsed by, or sponsored by PTC Inc.** PTC and Creo are registered trademarks of PTC Inc.
 
-![CAD Purge Manager Windows application screenshot](public/assets/aistudio/Screenshot_1_7ac20b87.png)
+![CAD Purge Manager Windows application screenshot](public/assets/aistudio/Screenshot_1_28127630.png)
 
 ---
 
