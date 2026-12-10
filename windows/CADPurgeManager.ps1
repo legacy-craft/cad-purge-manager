@@ -1076,23 +1076,22 @@ $BottomPanel.Dock = 'Bottom'
 $BottomPanel.Height = 40
 $Form.Controls.Add($BottomPanel)
 
-# Live Progress Strip (shown during Purge execution)
+# Live Progress Strip (shown during Scan and Purge execution)
 $ProgressPanel = New-Object System.Windows.Forms.Panel
 $ProgressPanel.Dock = 'Bottom'
-$ProgressPanel.Height = 46
+$ProgressPanel.Height = 48
+$ProgressPanel.Padding = New-Object System.Windows.Forms.Padding(14, 4, 14, 8)
 $ProgressPanel.Visible = $false
 $Form.Controls.Add($ProgressPanel)
 
 $LblProgress = New-Object System.Windows.Forms.Label
-$LblProgress.Location = New-Object System.Drawing.Point(14, 4)
-$LblProgress.Size = New-Object System.Drawing.Size(960, 16)
-$LblProgress.Anchor = 'Top,Left,Right'
+$LblProgress.Dock = 'Top'
+$LblProgress.Height = 18
 $ProgressPanel.Controls.Add($LblProgress)
 
 $ProgressBar = New-Object System.Windows.Forms.ProgressBar
-$ProgressBar.Location = New-Object System.Drawing.Point(14, 24)
-$ProgressBar.Size = New-Object System.Drawing.Size(976, 14)
-$ProgressBar.Anchor = 'Top,Left,Right'
+$ProgressBar.Dock = 'Bottom'
+$ProgressBar.Height = 14
 $ProgressBar.Minimum = 0
 $ProgressBar.Maximum = 100
 $ProgressBar.Style = 'Continuous'
@@ -1142,6 +1141,7 @@ $BtnTabScan.Location = New-Object System.Drawing.Point(14, 4)
 $BtnTabScan.Size = New-Object System.Drawing.Size(145, 28)
 $BtnTabScan.FlatStyle = 'Flat'
 $BtnTabScan.FlatAppearance.BorderSize = 0
+$BtnTabScan.UseMnemonic = $false
 $TabBar.Controls.Add($BtnTabScan)
 
 $BtnTabLog = New-Object System.Windows.Forms.Button
@@ -1149,6 +1149,7 @@ $BtnTabLog.Location = New-Object System.Drawing.Point(165, 4)
 $BtnTabLog.Size = New-Object System.Drawing.Size(150, 28)
 $BtnTabLog.FlatStyle = 'Flat'
 $BtnTabLog.FlatAppearance.BorderSize = 0
+$BtnTabLog.UseMnemonic = $false
 $TabBar.Controls.Add($BtnTabLog)
 
 $BtnTabBin = New-Object System.Windows.Forms.Button
@@ -1156,6 +1157,7 @@ $BtnTabBin.Location = New-Object System.Drawing.Point(321, 4)
 $BtnTabBin.Size = New-Object System.Drawing.Size(165, 28)
 $BtnTabBin.FlatStyle = 'Flat'
 $BtnTabBin.FlatAppearance.BorderSize = 0
+$BtnTabBin.UseMnemonic = $false
 $TabBar.Controls.Add($BtnTabBin)
 
 $BtnTabSchedule = New-Object System.Windows.Forms.Button
@@ -1163,6 +1165,7 @@ $BtnTabSchedule.Location = New-Object System.Drawing.Point(492, 4)
 $BtnTabSchedule.Size = New-Object System.Drawing.Size(175, 28)
 $BtnTabSchedule.FlatStyle = 'Flat'
 $BtnTabSchedule.FlatAppearance.BorderSize = 0
+$BtnTabSchedule.UseMnemonic = $false
 $TabBar.Controls.Add($BtnTabSchedule)
 
 $ContentHost = New-Object System.Windows.Forms.Panel
@@ -1226,9 +1229,16 @@ $NumRetention.Maximum = 365
 $NumRetention.Value = [Math]::Max(0, [int]$Settings.RetentionDays)
 $ScanOpts.Controls.Add($NumRetention)
 
+$HeaderScan = New-Object System.Windows.Forms.Panel
+$HeaderScan.Dock = 'Top'
+$HeaderScan.Height = 26
+$TabPageScan.Controls.Add($HeaderScan)
+$HeaderScan.BringToFront()
+
 $ListScan = New-Object System.Windows.Forms.ListView
 $ListScan.Dock = 'Fill'
 $ListScan.View = 'Details'
+$ListScan.HeaderStyle = 'None'
 $ListScan.FullRowSelect = $true
 $ListScan.GridLines = $false
 $ListScan.BorderStyle = 'None'
@@ -1252,9 +1262,16 @@ $BtnOpenCsv.Location = New-Object System.Drawing.Point(192, 8)
 $BtnOpenCsv.Size = New-Object System.Drawing.Size(170, 26)
 $LogToolbar.Controls.Add($BtnOpenCsv)
 
+$HeaderLog = New-Object System.Windows.Forms.Panel
+$HeaderLog.Dock = 'Top'
+$HeaderLog.Height = 26
+$TabPageLog.Controls.Add($HeaderLog)
+$HeaderLog.BringToFront()
+
 $ListLog = New-Object System.Windows.Forms.ListView
 $ListLog.Dock = 'Fill'
 $ListLog.View = 'Details'
+$ListLog.HeaderStyle = 'None'
 $ListLog.FullRowSelect = $true
 $ListLog.GridLines = $false
 $ListLog.BorderStyle = 'None'
@@ -1288,9 +1305,16 @@ $BtnBinEmpty.Location = New-Object System.Drawing.Point(526, 8)
 $BtnBinEmpty.Size = New-Object System.Drawing.Size(150, 26)
 $BinToolbar.Controls.Add($BtnBinEmpty)
 
+$HeaderBin = New-Object System.Windows.Forms.Panel
+$HeaderBin.Dock = 'Top'
+$HeaderBin.Height = 26
+$TabPageBin.Controls.Add($HeaderBin)
+$HeaderBin.BringToFront()
+
 $ListBin = New-Object System.Windows.Forms.ListView
 $ListBin.Dock = 'Fill'
 $ListBin.View = 'Details'
+$ListBin.HeaderStyle = 'None'
 $ListBin.FullRowSelect = $true
 $ListBin.GridLines = $false
 $ListBin.BorderStyle = 'None'
@@ -1417,9 +1441,46 @@ function Fit-ListViewColumns([System.Windows.Forms.ListView]$lv) {
     if ($i -ne 1) { $other += $lv.Columns[$i].Width }
   }
   $lv.Columns[1].Width = [Math]::Max(180, $lv.ClientSize.Width - $other - 2)
+  if ($lv.Tag -is [System.Windows.Forms.Panel]) {
+    $lv.Tag.Invalidate()
+  }
 }
 
-function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv) {
+function Attach-ThemedListHeader([System.Windows.Forms.ListView]$lv, [System.Windows.Forms.Panel]$hdrPanel) {
+  $lv.Tag = $hdrPanel
+  $hdrPanel.Tag = $lv
+
+  $hdrPanel.Add_Paint({
+    param($sender, $e)
+    $targetLv = $sender.Tag
+    if ($null -eq $targetLv) { return }
+    $pal = $Script:Palette
+
+    $bgBrush = New-Object System.Drawing.SolidBrush($pal.HeaderBg)
+    $e.Graphics.FillRectangle($bgBrush, $sender.ClientRectangle)
+    $bgBrush.Dispose()
+
+    $bPen = New-Object System.Drawing.Pen($pal.Border)
+    $e.Graphics.DrawLine($bPen, 0, 0, $sender.Width, 0)
+    $e.Graphics.DrawLine($bPen, 0, $sender.Height - 1, $sender.Width, $sender.Height - 1)
+
+    $x = 0
+    for ($i = 0; $i -lt $targetLv.Columns.Count; $i++) {
+      $col = $targetLv.Columns[$i]
+      $w = $col.Width
+      $rect = New-Object System.Drawing.Rectangle($x + 8, 0, [Math]::Max(1, $w - 12), $sender.Height)
+      [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $col.Text, $sender.Font, $rect, $pal.Muted, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
+      $x += $w
+      if ($i -lt ($targetLv.Columns.Count - 1)) {
+        $e.Graphics.DrawLine($bPen, $x - 1, 5, $x - 1, $sender.Height - 6)
+      }
+    }
+    $bPen.Dispose()
+  })
+}
+
+function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv, [System.Windows.Forms.Panel]$hdrPanel) {
+  Attach-ThemedListHeader $lv $hdrPanel
   # Enable DoubleBuffered via reflection to eliminate hover flicker and partial-paint text loss
   try {
     $dbProp = [System.Windows.Forms.ListView].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance,NonPublic')
@@ -1434,18 +1495,7 @@ function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv) {
 
   $lv.Add_DrawColumnHeader({
     param($sender, $e)
-    $pal = $Script:Palette
-    $hBrush = New-Object System.Drawing.SolidBrush($pal.HeaderBg)
-    $e.Graphics.FillRectangle($hBrush, $e.Bounds)
-    $hBrush.Dispose()
-
-    $bPen = New-Object System.Drawing.Pen($pal.Border)
-    $e.Graphics.DrawLine($bPen, $e.Bounds.Left, $e.Bounds.Bottom - 1, $e.Bounds.Right, $e.Bounds.Bottom - 1)
-    $e.Graphics.DrawLine($bPen, $e.Bounds.Right - 1, $e.Bounds.Top + 4, $e.Bounds.Right - 1, $e.Bounds.Bottom - 4)
-    $bPen.Dispose()
-
-    $rect = New-Object System.Drawing.Rectangle($e.Bounds.X + 8, $e.Bounds.Y, [Math]::Max(1, $e.Bounds.Width - 12), $e.Bounds.Height)
-    [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $sender.Font, $rect, $pal.Muted, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
+    $e.DrawDefault = $false
   })
 
   # IMPORTANT: Do NOT fill background inside DrawItem; Windows fires DrawItem alone on hover in Details mode,
@@ -1485,9 +1535,9 @@ function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv) {
   })
 }
 
-Attach-OwnerDrawListView $ListScan
-Attach-OwnerDrawListView $ListLog
-Attach-OwnerDrawListView $ListBin
+Attach-OwnerDrawListView $ListScan $HeaderScan
+Attach-OwnerDrawListView $ListLog $HeaderLog
+Attach-OwnerDrawListView $ListBin $HeaderBin
 
 # ---------------------------------------------------------------------------
 # UI Refresh & Theme / Localization Application
@@ -1572,6 +1622,10 @@ function Apply-UiTheme {
     $lv.BackColor = $pal.Surface
     $lv.ForeColor = $pal.Fg
     $lv.Invalidate()
+    if ($lv.Tag -is [System.Windows.Forms.Panel]) {
+      $lv.Tag.BackColor = $pal.HeaderBg
+      $lv.Tag.Invalidate()
+    }
   }
   foreach ($tb in @($TxtRoot, $TxtPurgeExe, $TxtTime)) {
     $tb.BackColor = $pal.ControlBg
