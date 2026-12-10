@@ -1456,26 +1456,34 @@ function Attach-ThemedListHeader([System.Windows.Forms.ListView]$lv, [System.Win
     if ($null -eq $targetLv) { return }
     $pal = $Script:Palette
 
-    $bgBrush = New-Object System.Drawing.SolidBrush($pal.HeaderBg)
-    $e.Graphics.FillRectangle($bgBrush, $sender.ClientRectangle)
-    $bgBrush.Dispose()
+    $bgBrush = [System.Drawing.SolidBrush]::new($pal.HeaderBg)
+    $bPen = [System.Drawing.Pen]::new($pal.Border)
+    try {
+      $e.Graphics.FillRectangle($bgBrush, $sender.ClientRectangle)
+      $hdrH = $sender.Height
+      $hdrW = $sender.Width
+      $e.Graphics.DrawLine($bPen, 0, 0, $hdrW, 0)
+      $e.Graphics.DrawLine($bPen, 0, ($hdrH - 1), $hdrW, ($hdrH - 1))
 
-    $bPen = New-Object System.Drawing.Pen($pal.Border)
-    $e.Graphics.DrawLine($bPen, 0, 0, $sender.Width, 0)
-    $e.Graphics.DrawLine($bPen, 0, $sender.Height - 1, $sender.Width, $sender.Height - 1)
-
-    $x = 0
-    for ($i = 0; $i -lt $targetLv.Columns.Count; $i++) {
-      $col = $targetLv.Columns[$i]
-      $w = $col.Width
-      $rect = New-Object System.Drawing.Rectangle($x + 8, 0, [Math]::Max(1, $w - 12), $sender.Height)
-      [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $col.Text, $sender.Font, $rect, $pal.Muted, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
-      $x += $w
-      if ($i -lt ($targetLv.Columns.Count - 1)) {
-        $e.Graphics.DrawLine($bPen, $x - 1, 5, $x - 1, $sender.Height - 6)
+      [int]$x = 0
+      for ($i = 0; $i -lt $targetLv.Columns.Count; $i++) {
+        $col = $targetLv.Columns[$i]
+        [int]$w = $col.Width
+        [int]$textX = $x + 8
+        [int]$textW = [Math]::Max(1, ($w - 12))
+        $rect = [System.Drawing.Rectangle]::new($textX, 0, $textW, [Math]::Max(1, $hdrH))
+        [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $col.Text, $sender.Font, $rect, $pal.Muted, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
+        $x += $w
+        if ($i -lt ($targetLv.Columns.Count - 1)) {
+          [int]$sepX = $x - 1
+          [int]$sepBottom = [Math]::Max(5, ($hdrH - 6))
+          $e.Graphics.DrawLine($bPen, $sepX, 5, $sepX, $sepBottom)
+        }
       }
+    } finally {
+      $bgBrush.Dispose()
+      $bPen.Dispose()
     }
-    $bPen.Dispose()
   })
 }
 
@@ -1507,21 +1515,25 @@ function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv, [System.Wi
 
   $lv.Add_DrawSubItem({
     param($sender, $e)
+    if ($null -eq $e.Item -or $null -eq $e.SubItem) { return }
     $pal = $Script:Palette
-    $isSel = ($null -ne $e.Item -and $e.Item.Selected)
+    $isSel = [bool]$e.Item.Selected
     $rowBg = if ($isSel) { $pal.SelectionBg } else { $pal.Surface }
 
-    $colW = if ($e.ColumnIndex -lt $sender.Columns.Count) { $sender.Columns[$e.ColumnIndex].Width } else { $e.Bounds.Width }
-    $bgW = if ($e.ColumnIndex -eq ($sender.Columns.Count - 1)) { [Math]::Max($colW, $sender.ClientSize.Width - $e.Bounds.X) } else { $colW }
-    $cellRect = New-Object System.Drawing.Rectangle($e.Bounds.X, $e.Bounds.Y, [Math]::Max(1, $bgW), $e.Bounds.Height)
+    [int]$colW = if ($e.ColumnIndex -lt $sender.Columns.Count) { $sender.Columns[$e.ColumnIndex].Width } else { $e.Bounds.Width }
+    [int]$bgW = if ($e.ColumnIndex -eq ($sender.Columns.Count - 1)) { [Math]::Max($colW, ($sender.ClientSize.Width - $e.Bounds.X)) } else { $colW }
+    [int]$cellH = [Math]::Max(1, $e.Bounds.Height)
+    $cellRect = [System.Drawing.Rectangle]::new($e.Bounds.X, $e.Bounds.Y, [Math]::Max(1, $bgW), $cellH)
 
-    $rBrush = New-Object System.Drawing.SolidBrush($rowBg)
-    $e.Graphics.FillRectangle($rBrush, $cellRect)
-    $rBrush.Dispose()
-
-    $bPen = New-Object System.Drawing.Pen($pal.Border)
-    $e.Graphics.DrawLine($bPen, $cellRect.Left, $cellRect.Bottom - 1, $cellRect.Right, $cellRect.Bottom - 1)
-    $bPen.Dispose()
+    $rBrush = [System.Drawing.SolidBrush]::new($rowBg)
+    $bPen = [System.Drawing.Pen]::new($pal.Border)
+    try {
+      $e.Graphics.FillRectangle($rBrush, $cellRect)
+      $e.Graphics.DrawLine($bPen, $cellRect.Left, ($cellRect.Bottom - 1), $cellRect.Right, ($cellRect.Bottom - 1))
+    } finally {
+      $rBrush.Dispose()
+      $bPen.Dispose()
+    }
 
     $textColor = if ($isSel) {
       $pal.Fg
@@ -1530,7 +1542,9 @@ function Attach-OwnerDrawListView([System.Windows.Forms.ListView]$lv, [System.Wi
     } else {
       $pal.Fg
     }
-    $textRect = New-Object System.Drawing.Rectangle($e.Bounds.X + 8, $e.Bounds.Y, [Math]::Max(1, $colW - 12), $e.Bounds.Height)
+    [int]$textX = $e.Bounds.X + 8
+    [int]$textW = [Math]::Max(1, ($colW - 12))
+    $textRect = [System.Drawing.Rectangle]::new($textX, $e.Bounds.Y, $textW, $cellH)
     [System.Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.SubItem.Text, $sender.Font, $textRect, $textColor, [System.Windows.Forms.TextFormatFlags]'Left,VerticalCenter,EndEllipsis')
   })
 }
